@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createTooltip } from '../../../shared/ui/tooltip/tooltip.js'
+import { createTooltip } from '../src/client/tooltip.js'
 
 const hooks = { values: [], index: 0 }
 const effectCapture = { current: null }

@@ -1,5 +1,9 @@
 # 变更日志
 
+## 0.2.1 — 2026-12-18
+
+- 回答模式胶囊的 Tooltip 源码归位到 src/client/tooltip.js，build-client 与测试改从本仓库读取。提示框样式对齐 DSH 原生 Tooltip：transform 定位、data-align/data-side、z-index 100、主题 token 不再带硬编码兜底。重新生成 client.js。
+
 ## 0.2.0 — 2026-12-17
 
 - 回答模式合并为讨论（`chat`，只读）与执行（`agent`，全工具）：存储、API、服务与客户端边界将旧 `plan` 归一化为 `chat`、`debug` 归一化为 `agent`；未显式写入时旧状态文件不变。
