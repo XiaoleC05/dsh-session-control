@@ -73,7 +73,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
-    "directory": "packages/session-control"
+    "url": "git+https://github.com/XiaoleC05/dsh-session-control.git"
   }
 }
