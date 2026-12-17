@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 const hooks = { values: [], index: 0 }
+const effectCapture = { current: null }
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
   useState(initial) {
@@ -9,7 +10,7 @@ const React = {
     if (!(index in hooks.values)) hooks.values[index] = typeof initial === 'function' ? initial() : initial
     return [hooks.values[index], value => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }]
   },
-  useEffect() {},
+  useEffect(effect, deps) { if (effectCapture.current) effectCapture.current.push({ effect, deps }) },
   useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
 }
 let registration
@@ -45,12 +46,15 @@ function render(props, reset = false) {
   hooks.index = 0
   return SessionControlPage(props)
 }
+function renderCollect(props) {
+  const collected = []
+  effectCapture.current = collected
+  try { return { tree: render(props, true), effects: collected } } finally { effectCapture.current = null }
+}
 
 const MODES = [
-  { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
-  { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
-  { id: 'debug', label: 'Debug', description: '复现问题、定位根因并验证。' },
-  { id: 'agent', label: 'Agent', description: '保留智能体的全部工具。' },
+  { id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' },
+  { id: 'agent', label: '执行', description: '保留智能体的全部工具。' },
 ]
 
 function fixture() {
@@ -59,14 +63,16 @@ function fixture() {
     byId: {
       s1: { id: 's1', displayTitle: '演示会话', running: false, retainedBy: { mainView: 1 }, projectionValues: { agentPreset: 'standard' } },
     },
-    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] } } } },
+    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] }, modelSelectionLock: null } } },
   }
   let modeState = { status: 'ready', mode: 'agent', modes: MODES, canSwitch: true, reason: '', error: null, saving: false }
   const selected = []
+  const loadCalls = []
+  const setModeState = patch => { modeState = { ...modeState, ...patch } }
   const session = {
     getSnapshot: () => modeState,
     subscribe: () => () => {},
-    load: async () => true,
+    load: async (...args) => { loadCalls.push(args); return true },
     select: async mode => { selected.push(mode); modeState = { ...modeState, mode }; return true },
   }
   const store = { forSession: () => session }
@@ -94,7 +100,7 @@ function fixture() {
   } } }
   const defaults = createDefaultsStore(connection)
   const navigation = createNavigationStore()
-  return { list, selected, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation }
+  return { list, selected, loadCalls, store, teamCalls, teamBridge, presetBridge, panelCalls, api, rpcCalls, defaults, navigation, setModeState }
 }
 
 test('the main panel shows the three blocks, current session, preset, mode and team states from live snapshots', async () => {
@@ -122,16 +128,16 @@ test('the main panel shows the three blocks, current session, preset, mode and t
   assert.match(text, /Harness/)
 
   const radios = findAll(tree, node => node.props?.role === 'radio')
-  assert.equal(radios.length, 6, 'four mode choices plus two collaboration choices')
-  const chat = radios.find(node => textOf(node).includes('Chat'))
-  const agent = radios.find(node => textOf(node).includes('Agent'))
+  assert.equal(radios.length, 4, 'two mode choices plus two collaboration choices')
+  const chat = radios.find(node => textOf(node).startsWith('讨论'))
+  const agent = radios.find(node => textOf(node).startsWith('执行'))
   assert.equal(chat.props['aria-checked'], false)
   assert.equal(agent.props['aria-checked'], true)
   chat.props.onClick()
   await Promise.resolve()
   assert.deepEqual(f.selected, ['chat'])
   const again = render(props)
-  assert.equal(findAll(again, node => node.props?.role === 'radio' && textOf(node).includes('Chat'))[0].props['aria-checked'], true)
+  assert.equal(findAll(again, node => node.props?.role === 'radio' && textOf(node).includes('讨论'))[0].props['aria-checked'], true)
 })
 
 test('mode choices disable while the session runs, and a child or missing team API is explained read-only', async () => {
@@ -149,7 +155,7 @@ test('mode choices disable while the session runs, and a child or missing team A
   f.list.byId.s1.running = true
   let tree = render(props, true)
   let radios = findAll(tree, node => node.props?.role === 'radio')
-  assert.ok(radios.filter(node => ['Chat', 'Plan', 'Debug', 'Agent'].some(label => textOf(node).startsWith(label) || textOf(node).includes(label))).every(node => node.props.disabled === true))
+  assert.ok(radios.filter(node => ['讨论', '执行'].some(label => textOf(node).startsWith(label) || textOf(node).includes(label))).every(node => node.props.disabled === true))
   assert.match(textOf(tree), /等待本轮及子任务完成或停止回答后再切换模式/)
   f.list.byId.s1.running = false
 
@@ -173,6 +179,53 @@ test('mode choices disable while the session runs, and a child or missing team A
   assert.match(textOf(tree), /remote\.agentTeams/)
 })
 
+test('disabled mode radios use default cursor while enabled radios stay clickable', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const modeLabels = ['讨论', '执行']
+  const modeRadios = tree => findAll(tree, node => node.props?.role === 'radio'
+    && modeLabels.some(label => textOf(node).includes(label)))
+  const assertCursors = (tree, disabled) => {
+    const radios = modeRadios(tree)
+    assert.equal(radios.length, 2)
+    assert.ok(radios.every(node => node.props.disabled === disabled))
+    if (disabled) {
+      assert.ok(radios.every(node => node.props.style?.cursor === 'default'))
+      assert.ok(radios.every(node => node.props.style?.cursor !== 'not-allowed'))
+    } else {
+      assert.ok(radios.every(node => node.props.style?.cursor === 'pointer'))
+    }
+  }
+
+  assertCursors(render(props, true), false)
+
+  f.list.byId.s1.running = true
+  assertCursors(render(props, true), true)
+
+  f.list.byId.s1.running = false
+  f.setModeState({ canSwitch: false, reason: '请等待本轮及子任务完成或停止回答后再切换模式。' })
+  const blocked = render(props, true)
+  assertCursors(blocked, true)
+  assert.match(textOf(blocked), /请等待本轮及子任务完成或停止回答后再切换模式/)
+
+  const css = plugin.__test.CSS
+  const optionRule = css.match(/\.sc-option:disabled\{[^}]*\}/)
+  assert.ok(optionRule)
+  assert.match(optionRule[0], /cursor:default/)
+  assert.equal(optionRule[0].includes('not-allowed'), false)
+  const otherRule = css.match(/\.sc-btn:disabled,\.sc-switch:disabled\{[^}]*\}/)
+  assert.ok(otherRule)
+  assert.match(otherRule[0], /cursor:not-allowed/)
+})
 test('team, panel opening, defaults saving and feature switches call the real client APIs', async () => {
   const f = fixture()
   await f.defaults.ensureLoaded()
@@ -233,4 +286,113 @@ test('no current session renders the empty-state copy without enabling actions',
   assert.match(textOf(tree), /没有当前会话/)
   assert.ok(findAll(tree, node => node.props?.role === 'radio').every(node => node.props.disabled === true))
   assert.match(textOf(tree), /缺少预设|没有可读的 preset 记录/)
+})
+
+test('the panel force-loads answer mode when running or feature state changes and refreshes defaults on mount', async () => {
+  const f = fixture()
+  const featureState = {
+    status: 'ready', error: '', pending: {},
+    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {},
+    isEnabled: id => { const found = featureState.features.find(entry => entry.id === id); return found ? found.enabled !== false : true },
+    isLocked: () => false, toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  let refreshCalls = 0
+  const defaults = { ...f.defaults, refresh: () => { refreshCalls += 1; return Promise.resolve() } }
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  let rendered = renderCollect(props)
+  const findModeEffect = effects => effects.find(entry => Array.isArray(entry.deps) && entry.deps.length === 4 && entry.deps[1] === 's1')
+  const modeEffect = findModeEffect(rendered.effects)
+  assert.ok(modeEffect, 'answer-mode load effect is present')
+  assert.deepEqual(modeEffect.deps.slice(1), ['s1', false, true])
+  const cleanup = modeEffect.effect()
+  assert.deepEqual(f.loadCalls.at(-1), [true], 'panel answer-mode load is forced')
+  cleanup()
+  const defaultsEffect = rendered.effects.find(entry => Array.isArray(entry.deps) && entry.deps.length === 1 && entry.deps[0] === defaults)
+  assert.ok(defaultsEffect, 'defaults refresh effect is present')
+  await defaultsEffect.effect()
+  assert.equal(refreshCalls, 1, 'mounting the panel refreshes new-session defaults')
+
+  f.list.byId.s1.running = true
+  rendered = renderCollect(props)
+  assert.equal(findModeEffect(rendered.effects).deps[2], true, 'running is an effect dependency')
+  featureState.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
+  rendered = renderCollect(props)
+  assert.equal(findModeEffect(rendered.effects).deps[3], false, 'featureOn is an effect dependency')
+})
+
+test('a locked session disables team changes with a reason, while a side conversation remains switchable', async () => {
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  f.list.projectionsBySession.s1.values.modelSelectionLock = { selection: { provider: 'deepseek', model: 'deepseek-flash' } }
+  let tree = render({ api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }, true)
+  let teamRadios = findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'locked session disables both team options')
+  assert.match(textOf(tree), /已锁定引擎与模型/)
+
+  const side = fixture()
+  await side.defaults.ensureLoaded()
+  side.list.byId.s1 = { ...side.list.byId.s1, origin: 'side', parentId: 'root' }
+  tree = render({ api: side.api, store: side.store, navigation: side.navigation, defaults: side.defaults, fallbackT: t, t, useSessions: select => select(side.list) }, true)
+  teamRadios = findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === false), 'side conversation is not treated as a subagent')
+  assert.doesNotMatch(textOf(tree), /当前会话是子代理/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(side.teamCalls, [['s1', false]])
+})
+
+test('team choices wait while the lock projection is unknown and unlock only after an explicit unlocked value', async () => {
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  globalThis.window.__SESSION_CONTROL_FEATURES__ = {
+    getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
+    toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
+  }
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, fallbackT: t, t, useSessions: select => select(f.list) }
+  const teamRadiosOf = tree => findAll(tree, node => node.props?.role === 'radio' && /单智能体|团队协作/.test(textOf(node)))
+
+  delete f.list.projectionsBySession.s1.values.modelSelectionLock
+  let tree = render(props, true)
+  let teamRadios = teamRadiosOf(tree)
+  assert.equal(teamRadios.length, 2)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'missing lock projection disables both team options')
+  assert.match(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  assert.deepEqual(f.teamCalls, [], 'an unknown lock state never calls setEnabled')
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = null
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === false), 'an explicitly loaded unlocked projection enables both team options')
+  assert.doesNotMatch(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+  teamRadios.find(node => textOf(node).includes('单智能体')).props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.deepEqual(f.teamCalls, [['s1', false]])
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = 'broken'
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'a malformed lock value stays disabled')
+  assert.match(textOf(tree), /正在等待当前会话的引擎与模型锁定状态/)
+
+  f.list.projectionsBySession.s1.values.modelSelectionLock = { selection: { provider: 'deepseek', model: 'deepseek-flash' } }
+  tree = render(props, true)
+  teamRadios = teamRadiosOf(tree)
+  assert.ok(teamRadios.every(node => node.props.disabled === true), 'an explicit selection keeps both team options locked')
+  assert.match(textOf(tree), /已锁定引擎与模型/)
+  assert.deepEqual(f.teamCalls, [['s1', false]])
 })

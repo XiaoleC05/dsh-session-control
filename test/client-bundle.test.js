@@ -111,6 +111,10 @@ function makeContext() {
 test('the built client registers the composer control, the session-control main panel and the presence-aware sidebar', async () => {
   assert.equal(bundleText.includes('__ASSIST_SUITE_FEATURES__'), false, 'must not depend on the assist-suite feature key')
   assert.equal(bundleText.includes('__SESSION_CONTROL_FEATURES__'), true)
+  assert.equal(bundleText.includes('function createTooltip(React)'), true, 'the shared Tooltip source is inlined')
+  assert.equal(bundleText.includes('function placeTooltip(input)'), true)
+  assert.equal(bundleText.includes('.dsh-tooltip{'), true, 'the shared Tooltip CSS travels with the bundle')
+  assert.equal(bundleText.includes('shared.tooltip = createTooltip(require("react"))'), true)
   assert.equal(bundleText.includes("id: 'session-control-answer-mode'"), true)
   assert.equal(registration.id, 'dsh-session-control')
   assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'sessions', 'connection'])
@@ -197,8 +201,8 @@ test('the Workbench summary registers flat primitives and reflects mode, team an
   // The summary asks the shared answer-mode store to warm the current session.
   await new Promise(resolve => setTimeout(resolve, 10))
   const second = entry.read()
-  assert.equal(second.answerModeCurrent, 'plan')
-  assert.match(second.headline, /回答模式 Plan/)
+  assert.equal(second.answerModeCurrent, 'chat')
+  assert.match(second.headline, /回答模式 讨论/)
 
   features.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
   const disabled = entry.read()
@@ -211,6 +215,19 @@ test('bundle source and feature store never read or write the old assist-suite w
   assert.equal(bundleText.includes('__ASSIST_SUITE_FEATURES__'), false)
   const oldKey = '__ASSIST_SUITE_FEATURES__'
   assert.equal(win[oldKey], undefined)
+})
+
+test('the built client carries the panel lock and default-impact copy', () => {
+  assert.equal(typeof plugin.__test.teamLockedOf, 'function')
+  const zh = plugin.__test.makeT(plugin.__test.STRINGS.zh)
+  const en = plugin.__test.makeT(plugin.__test.STRINGS.en)
+  assert.match(zh('teamLocked'), /已锁定引擎与模型/)
+  assert.match(zh('teamLockUnknown'), /正在等待当前会话的引擎与模型锁定状态/)
+  assert.match(zh('defaultsIntro'), /仅应用到之后新建的空白根会话/)
+  assert.doesNotMatch(zh('defaultsIntro'), /空白会话也会立即应用/)
+  assert.match(en('teamLockUnknown'), /Waiting for the engine and model lock state/)
+  assert.match(en('defaultsIntro'), /newly created blank root sessions/)
+  assert.doesNotMatch(en('defaultsIntro'), /live unbound blank sessions update immediately/)
 })
 
 test.after(() => { globalThis.fetch = originalFetch })

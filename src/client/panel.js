@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const FEATURE_STORE_KEY = '__SESSION_CONTROL_FEATURES__'
     const HARNESS_CHANNEL = '/harness-settings'
     const NAV_VIEWS = ['overview', 'answer-mode', 'team', 'defaults']
-    const MODE_LABELS = { chat: 'Chat', plan: 'Plan', debug: 'Debug', agent: 'Agent' }
+    const MODE_LABELS = { chat: '讨论', agent: '执行', plan: '讨论', debug: '执行' }
 
     const STRINGS = {
       zh: {
@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
         openRd: '打开研发面板',
         openRdFailed: '无法打开研发面板：{message}',
         modeTitle: '回答模式',
-        modeIntro: '回答模式决定当前会话能用哪些工具。Chat 与 Plan 只读，Debug 与 Agent 保留全部工具。',
+        modeIntro: '回答模式决定当前会话能用哪些工具。讨论只读，执行保留全部工具。',
         modeLoading: '正在读取回答模式…',
         modeSaving: '正在保存回答模式…',
         modeCurrent: '当前模式：{mode}',
@@ -53,14 +53,16 @@ window.__ModuleLoader__.load({
         teamSingleDesc: '当前会话独立完成本轮任务。',
         teamTeamDesc: '根会话与子代理可以共享任务板并分工。',
         teamUnknown: '当前会话没有团队协作状态（宿主未启用 Agent Teams，或会话尚未同步）。',
+        teamLockUnknown: '正在等待当前会话的引擎与模型锁定状态，确认前无法切换协作方式。',
         teamChild: '当前会话是子代理，协作方式由所属根会话决定。',
         teamNoApi: '当前宿主未提供 remote.agentTeams 接口，这里只读；输入框下方的协作开关保持不变。',
         teamSaved: '协作方式已更新。',
         teamFailed: '切换协作方式失败：{message}',
         teamBusy: '正在保存协作方式…',
         teamNote: '输入框下方的现有协作开关保持不变，两处修改的是同一份会话状态。',
+        teamLocked: '当前会话已锁定引擎与模型，无法切换协作方式。请新建会话。',
         defaultsTitle: '新会话默认',
-        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。只影响之后新建的会话。',
+        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。仅应用到之后新建的空白根会话一次；已有的、复用的、恢复的与已绑定的会话均不改动。',
         defaultsLoading: '正在读取新会话默认设置…',
         defaultsUnavailable: '无法读取 Harness 的新会话默认设置：{message}。此处只读。',
         defaultsReadOnly: '默认设置只读：当前 profile 的配置不可写，或宿主没有返回可用的 revision。',
@@ -103,7 +105,7 @@ window.__ModuleLoader__.load({
         openRd: 'Open R&D panel',
         openRdFailed: 'Could not open the R&D panel: {message}',
         modeTitle: 'Answer mode',
-        modeIntro: 'Answer mode decides which tools this session can use. Chat and Plan are read-only; Debug and Agent keep every tool.',
+        modeIntro: 'Answer mode decides which tools this session can use. Discuss is read-only; Execute keeps every tool.',
         modeLoading: 'Loading answer mode…',
         modeSaving: 'Saving answer mode…',
         modeCurrent: 'Current mode: {mode}',
@@ -119,14 +121,16 @@ window.__ModuleLoader__.load({
         teamSingleDesc: 'This session finishes the turn on its own.',
         teamTeamDesc: 'The root session and subagents can share a task board and split the work.',
         teamUnknown: 'No team state for this session (Agent Teams is not enabled, or the session has not synced yet).',
+        teamLockUnknown: 'Waiting for the engine and model lock state of this session; collaboration cannot be changed until it is confirmed.',
         teamChild: 'This session is a subagent; its root session decides collaboration.',
         teamNoApi: 'This host does not expose remote.agentTeams; this section is read-only and the composer switch is unchanged.',
         teamSaved: 'Collaboration updated.',
         teamFailed: 'Could not switch collaboration: {message}',
         teamBusy: 'Saving collaboration…',
         teamNote: 'The existing composer switch is unchanged; both edit the same session state.',
+        teamLocked: 'This session is locked to an engine and model; collaboration cannot be changed. Create a new session.',
         defaultsTitle: 'New-session defaults',
-        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Affects only sessions created later.',
+        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Applied once only to newly created blank root sessions; existing, reused, resumed and bound sessions are left unchanged.',
         defaultsLoading: 'Loading new-session defaults…',
         defaultsUnavailable: 'Could not read Harness new-session defaults: {message}. This section is read-only.',
         defaultsReadOnly: 'Defaults are read-only: this profile is not writable, or the host returned no usable revision.',
@@ -256,7 +260,18 @@ window.__ModuleLoader__.load({
         if (typeof sessionsService?.subagentAddress === 'function' && sessionsService.subagentAddress(sessionId) !== undefined) return true
       } catch {}
       const row = sessionRowOf(list, sessionId)
-      return row?.origin === 'subagent' || typeof row?.parentId === 'string'
+      return row?.origin === 'subagent'
+    }
+
+    function teamLockedOf(list, sessionId) {
+      if (!sessionId) return false
+      const values = list?.projectionsBySession?.[sessionId]?.values
+      if (!values || typeof values !== 'object' || !Object.hasOwn(values, 'modelSelectionLock')) return null
+      const lock = values.modelSelectionLock
+      if (lock === null) return false
+      if (lock === undefined) return null
+      if (typeof lock !== 'object' || Array.isArray(lock)) return null
+      return lock.selection !== null && lock.selection !== undefined
     }
 
     function resumeStateOf(list, sessionId) {
@@ -440,7 +455,8 @@ window.__ModuleLoader__.load({
       '.sc-btn:hover:not(:disabled){filter:brightness(0.97)}',
       '.sc-option:hover:not(:disabled){border-color:var(--dsw-alias-border-l3)}',
       '.sc-btn:focus-visible,.sc-option:focus-visible,.sc-switch:focus-visible,.sc-link:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}',
-      '.sc-option:disabled,.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
+      '.sc-option:disabled{opacity:0.55;cursor:default}',
+      '.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
       '.sc-section:focus{outline:none}',
       '@media (prefers-reduced-motion:reduce){.sc-section{scroll-behavior:auto}}',
     ].join('\n')
@@ -450,7 +466,7 @@ window.__ModuleLoader__.load({
     function radioOption(key, selected, disabled, label, description, onClick) {
       return h('button', {
         key, type: 'button', role: 'radio', className: 'sc-option', 'aria-checked': selected, disabled,
-        style: { ...S.option, ...(selected ? S.optionSelected : {}), ...(disabled ? { cursor: 'not-allowed' } : {}) },
+        style: { ...S.option, cursor: disabled ? 'default' : 'pointer', ...(selected ? S.optionSelected : {}) },
         onClick,
       },
       h('span', { style: S.optionBody },
@@ -482,10 +498,12 @@ window.__ModuleLoader__.load({
       const running = select(state => resumeStateOf(state, sessionId))
       const presetId = select(state => presetOf(state, sessionId))
       const teamEnabled = select(state => teamEnabledOf(state, sessionId))
+      const teamLocked = select(state => teamLockedOf(state, sessionId))
       const childSession = select(state => isSubagentSession(api.sessions, state, sessionId))
       const nav = React.useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
       const features = featureStore()
       const featureSnapshot = React.useSyncExternalStore(features.subscribe, features.getSnapshot)
+      const featureOn = features.isEnabled('answerMode') !== false
       const modeSession = store.forSession(sessionId ? String(sessionId) : '')
       const modeState = React.useSyncExternalStore(modeSession.subscribe, modeSession.getSnapshot)
       const defaultsState = React.useSyncExternalStore(defaults.subscribe, defaults.getSnapshot)
@@ -499,15 +517,15 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         if (!sessionId) return undefined
-        void modeSession.load()
+        void modeSession.load(true)
         const timer = setInterval(() => {
           if (typeof document === 'undefined' || !document.hidden) void modeSession.load()
         }, 3000)
         return () => clearInterval(timer)
-      }, [modeSession, sessionId])
+      }, [modeSession, sessionId, running, featureOn])
 
       React.useEffect(() => {
-        void defaults.ensureLoaded()
+        void defaults.refresh()
       }, [defaults])
 
       React.useEffect(() => {
@@ -535,7 +553,7 @@ window.__ModuleLoader__.load({
       }, [nav.view, nav.nonce])
 
       async function chooseTeam(enabled) {
-        if (teamPending || !sessionId) return
+        if (teamPending || !sessionId || teamLocked !== false) return
         setTeamPending(true)
         setTeamError('')
         setTeamNotice('')
@@ -574,7 +592,6 @@ window.__ModuleLoader__.load({
         return harnessErrorText(defaultsState, t)
       }
 
-      const featureOn = features.isEnabled('answerMode') !== false
       const selectedMode = modeState.modes.find(mode => mode.id === modeState.mode)
       const modeDisabled = !sessionId || !featureOn || running || modeState.saving || modeState.status !== 'ready' || modeState.canSwitch !== true
       let modeReason = ''
@@ -587,10 +604,12 @@ window.__ModuleLoader__.load({
       else modeReason = modeState.error || modeState.reason || (selectedMode ? selectedMode.description : '')
       const modeTitleText = selectedMode && modeState.status === 'ready' ? t('modeCurrent', { mode: selectedMode.label }) : (modeState.status === 'error' ? t('modeUnavailable') : t('modeLoading'))
 
-      const teamActionable = Boolean(sessionId) && !childSession && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
+      const teamActionable = Boolean(sessionId) && !childSession && teamLocked === false && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
       let teamReason = ''
       if (!sessionId) teamReason = t('noSession')
       else if (childSession) teamReason = t('teamChild')
+      else if (teamLocked === true) teamReason = t('teamLocked')
+      else if (teamLocked === null) teamReason = t('teamLockUnknown')
       else if (typeof teamEnabled !== 'boolean') teamReason = t('teamUnknown')
       else if (!teamService || typeof teamService.setEnabled !== 'function') teamReason = t('teamNoApi')
       else if (teamPending) teamReason = t('teamBusy')
@@ -889,7 +908,7 @@ window.__ModuleLoader__.load({
       __test: {
         STRINGS, CSS, S, NS, PANEL_ID, RD_PANEL_ID, FEATURE_STORE_KEY, NAV_VIEWS,
         makeT, normalizeView, createNavigationStore, createValueBridge, createDefaultsStore,
-        currentSessionId, presetOf, teamEnabledOf, isSubagentSession, resumeStateOf,
+        currentSessionId, presetOf, teamEnabledOf, teamLockedOf, isSubagentSession, resumeStateOf,
         normalizeHarnessDoc, composeDefaults, modelOf, summaryModelOf, collaborationOf, harnessErrorText,
         SessionControlPage, PanelIcon, featureStore,
       },

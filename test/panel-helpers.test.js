@@ -7,7 +7,7 @@ const ReactStub = { createElement() { return null } }
 await import('../src/client/panel.js')
 const plugin = registration.factory(name => { assert.equal(name, 'react'); return ReactStub })
 const {
-  normalizeView, createNavigationStore, currentSessionId, presetOf, teamEnabledOf, isSubagentSession, resumeStateOf,
+  normalizeView, createNavigationStore, currentSessionId, presetOf, teamEnabledOf, teamLockedOf, isSubagentSession, resumeStateOf,
   normalizeHarnessDoc, composeDefaults, modelOf, summaryModelOf, collaborationOf, harnessErrorText, createDefaultsStore, makeT, STRINGS,
 } = plugin.__test
 const t = makeT(STRINGS.zh)
@@ -37,7 +37,7 @@ function listFixture(overrides = {}) {
     byId: {
       s1: { id: 's1', displayTitle: 'Demo', running: false, retainedBy: { mainView: 1 }, projectionValues: { agentPreset: 'standard' } },
     },
-    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] } } } },
+    projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] }, modelSelectionLock: null } } },
     ...overrides,
   }
   return list
@@ -67,6 +67,23 @@ test('current session comes from mainView retention and its projections are read
   assert.equal(resumeStateOf(list, 's1'), false)
   assert.equal(isSubagentSession(undefined, list, 's1'), false)
   assert.equal(isSubagentSession({ subagentAddress: () => ({ parentSessionId: 'p' }) }, list, 's1'), true)
+  for (const origin of ['side', 'rewind', undefined]) {
+    const related = listFixture({ byId: { s1: { ...list.byId.s1, origin, parentId: 'root' } } })
+    assert.equal(isSubagentSession(undefined, related, 's1'), false, 'parentId alone is not a subagent: ' + String(origin))
+  }
+  assert.equal(teamLockedOf(list, 's1'), false)
+  const locked = listFixture({ projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] }, modelSelectionLock: { selection: { provider: 'deepseek', model: 'deepseek-flash' } } } } } })
+  assert.equal(teamLockedOf(locked, 's1'), true)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: { values: { modelSelectionLock: null } } } }, 's1'), false)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: { values: { modelSelectionLock: { selection: null } } } } }, 's1'), false)
+  assert.equal(teamLockedOf({}, 's1'), null)
+  const unknownLock = listFixture({ projectionsBySession: { s1: { values: { agentPreset: 'standard', agentTeam: { enabled: true, tasks: [] } } } } })
+  assert.equal(teamLockedOf(unknownLock, 's1'), null)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: { values: { modelSelectionLock: undefined } } } }, 's1'), null)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: { values: { modelSelectionLock: 'broken' } } } }, 's1'), null)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: { values: { modelSelectionLock: [] } } } }, 's1'), null)
+  assert.equal(teamLockedOf({ projectionsBySession: { s1: {} } }, 's1'), null)
+  assert.equal(teamLockedOf({}, undefined), false)
   const noView = listFixture({ byId: { s1: { ...list.byId.s1, retainedBy: {} } } })
   assert.equal(currentSessionId(noView), undefined)
   const fallback = listFixture({ byId: { s1: { id: 's1', displayTitle: 'Demo', retainedBy: { mainView: 1 } } } })

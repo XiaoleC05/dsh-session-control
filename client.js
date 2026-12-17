@@ -6,6 +6,225 @@ window.__ModuleLoader__.load({
   id: "dsh-session-control",
   factory: require => {
     const shared = {}
+    // ---- shared/ui/tooltip ----
+    /**
+     * Shared Tooltip and placement for the self-developed DSH plugins.
+     *
+     * Local implementation modelled on the host primitive Tooltip (MIT, 0.3.0-rc.3):
+     * fixed-position bubble, preferred side then opposite then perpendicular, 12px
+     * viewport margin, hover/focus triggers and Escape dismissal. It imports no
+     * host UI module and renders its bubble in place (no portal), so each plugin
+     * bundle stays self-contained.
+     */
+
+    const TOOLTIP_CSS = `
+    .dsh-tooltip{display:inline-flex;align-items:safe center;gap:8px;position:fixed;z-index:1100;width:max-content;box-sizing:border-box;max-width:min(50vw, calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:3px 7px;border-radius:var(--dsw-radius-sm, 6px);background:var(--dsw-alias-tooltip-bg, #1f2328);color:var(--dsw-alias-tooltip-label, #ffffff);font-size:13px;line-height:20px;white-space:pre-line;overflow-wrap:break-word;pointer-events:none;animation:dsh-tooltip-in 150ms var(--ds-ease-in-out, ease);text-align:left}
+    .dsh-tooltip-label{min-width:0}
+    @keyframes dsh-tooltip-in{from{opacity:0}}
+    @media (prefers-reduced-motion: reduce){.dsh-tooltip{animation:none}}
+    `
+
+    /**
+     * Place a bubble around an anchor rectangle without covering it when a side fits.
+     * @param {{anchor: {left:number,right:number,top:number,bottom:number}, width:number, height:number, viewportWidth:number, viewportHeight:number, side:'right'|'left'|'top'|'bottom', align:'center'|'end', gap?:number}} input
+     */
+    function placeTooltip(input) {
+      const { anchor, viewportWidth, viewportHeight, side, align } = input
+      const gap = typeof input.gap === 'number' ? input.gap : 8
+      const margin = 12
+      const maxWidth = Math.max(0, viewportWidth - margin * 2)
+      const maxHeight = Math.max(0, viewportHeight - margin * 2)
+      const width = Math.min(Math.max(0, input.width), maxWidth)
+      const height = Math.min(Math.max(0, input.height), maxHeight)
+      const clampX = x => Math.max(margin, Math.min(x, viewportWidth - margin - width))
+      const clampY = y => Math.max(margin, Math.min(y, viewportHeight - margin - height))
+      const opposite = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' }
+      const horizontal = side === 'right' || side === 'left'
+      const candidates = [side, opposite[side], ...(horizontal ? ['bottom', 'top'] : ['right', 'left'])]
+      const positions = {
+        right: { left: anchor.right + 10, top: clampY((anchor.top + anchor.bottom - height) / 2) },
+        left: { left: anchor.left - 10 - width, top: clampY((anchor.top + anchor.bottom - height) / 2) },
+        bottom: { left: clampX(align === 'end' ? anchor.right - width : (anchor.left + anchor.right - width) / 2), top: anchor.bottom + gap },
+        top: { left: clampX(align === 'end' ? anchor.right - width : (anchor.left + anchor.right - width) / 2), top: anchor.top - gap - height },
+      }
+      for (const candidate of candidates) {
+        const position = positions[candidate]
+        if (position.left >= margin && position.top >= margin && position.left + width <= viewportWidth - margin && position.top + height <= viewportHeight - margin) {
+          return { ...position, side: candidate, width, height, overflow: false }
+        }
+      }
+      const fallback = positions[side]
+      return { left: clampX(fallback.left), top: clampY(fallback.top), side, width, height, overflow: true }
+    }
+
+    function createTooltip(React) {
+      const h = React.createElement
+      const cloneElement = React.cloneElement
+      const Fragment = React.Fragment
+
+      function isClipped(anchor) {
+        if (!anchor) return false
+        if (anchor.scrollWidth > anchor.clientWidth) return true
+        if (typeof anchor.querySelectorAll !== 'function') return false
+        for (const el of anchor.querySelectorAll('*')) {
+          if (el && el.scrollWidth > el.clientWidth) return true
+        }
+        return false
+      }
+
+      function Tooltip(props) {
+        const { label, side = 'right', align = 'center', delayMs = 0, focusDelayMs = 0, gap = 8, disabled = false, onlyWhenClipped = false, maxWidth, children } = props
+        const [visible, setVisible] = React.useState(false)
+        const anchorRef = React.useRef(null)
+        const bubbleRef = React.useRef(null)
+        const triggers = React.useRef({ hover: false, focus: false })
+        const timer = React.useRef(null)
+        const pointerFocus = React.useRef(false)
+        const pointerTimer = React.useRef(null)
+
+        const cancel = () => {
+          if (timer.current !== null) { clearTimeout(timer.current); timer.current = null }
+        }
+        const withdraw = () => {
+          cancel()
+          triggers.current.hover = false
+          triggers.current.focus = false
+          setVisible(false)
+        }
+
+        React.useEffect(() => {
+          if (disabled) withdraw()
+          return () => {
+            cancel()
+            if (pointerTimer.current !== null) { clearTimeout(pointerTimer.current); pointerTimer.current = null }
+          }
+        }, [disabled])
+
+        React.useEffect(() => {
+          if (!visible) return undefined
+          if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
+          const onKeyDown = event => {
+            if (event && event.key === 'Escape') withdraw()
+          }
+          document.addEventListener('keydown', onKeyDown)
+          return () => { if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', onKeyDown) }
+        }, [visible])
+
+        React.useEffect(() => {
+          if (!visible) return undefined
+          const bubble = bubbleRef.current
+          const anchor = anchorRef.current
+          if (!bubble || !anchor) return undefined
+          const fit = () => {
+            if (typeof anchor.getBoundingClientRect !== 'function' || typeof bubble.getBoundingClientRect !== 'function') return
+            const rect = anchor.getBoundingClientRect()
+            const measured = bubble.getBoundingClientRect()
+            const width = measured && measured.width > 0 ? measured.width : (bubble.offsetWidth || 0)
+            const height = measured && measured.height > 0 ? measured.height : (bubble.offsetHeight || 0)
+            const viewportWidth = typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : 0
+            const viewportHeight = typeof window !== 'undefined' && typeof window.innerHeight === 'number' ? window.innerHeight : 0
+            const placement = placeTooltip({ anchor: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }, width, height, viewportWidth, viewportHeight, side, align, gap })
+            if (bubble.style) {
+              bubble.style.left = placement.left + 'px'
+              bubble.style.top = placement.top + 'px'
+              bubble.style.visibility = 'visible'
+            }
+            if (bubble.dataset) bubble.dataset.side = placement.side
+            else if (typeof bubble.setAttribute === 'function') bubble.setAttribute('data-side', placement.side)
+          }
+          fit()
+          let observer = null
+          if (typeof ResizeObserver === 'function') {
+            try { observer = new ResizeObserver(fit); observer.observe(bubble) } catch { observer = null }
+          }
+          const host = typeof window !== 'undefined' ? window : null
+          if (host && typeof host.addEventListener === 'function') host.addEventListener('resize', fit)
+          return () => {
+            if (observer && typeof observer.disconnect === 'function') observer.disconnect()
+            if (host && typeof host.removeEventListener === 'function') host.removeEventListener('resize', fit)
+          }
+        }, [visible, side, align, gap, maxWidth, label])
+
+        const anchor = Array.isArray(children) ? children[0] : children
+        if (!anchor || typeof anchor !== 'object') return anchor
+        const anchorProps = anchor.props || {}
+
+        const showNow = () => {
+          if (disabled || typeof label !== 'string' || label === '') return
+          const el = anchorRef.current
+          if (!el) return
+          if (onlyWhenClipped && !isClipped(el)) return
+          setVisible(true)
+        }
+        const afterDelay = delay => {
+          cancel()
+          if (delay > 0) {
+            timer.current = setTimeout(() => { timer.current = null; showNow() }, delay)
+          } else {
+            showNow()
+          }
+        }
+        const chain = (name, run) => event => {
+          const own = anchorProps[name]
+          if (typeof own === 'function') own(event)
+          run(event)
+        }
+        const mergedRef = el => {
+          anchorRef.current = el
+          const ref = anchorProps.ref
+          if (typeof ref === 'function') ref(el)
+          else if (ref && typeof ref === 'object') ref.current = el
+        }
+        const propsForAnchor = {
+          ref: mergedRef,
+          onPointerEnter: chain('onPointerEnter', event => {
+            if (event && event.pointerType === 'touch') return
+            if (event && event.pointerType === 'mouse' && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(any-hover: hover)').matches) return
+            triggers.current.hover = true
+            afterDelay(delayMs)
+          }),
+          onPointerLeave: chain('onPointerLeave', () => {
+            triggers.current.hover = false
+            cancel()
+            if (!triggers.current.focus) setVisible(false)
+          }),
+          onPointerDown: chain('onPointerDown', event => {
+            pointerFocus.current = true
+            if (pointerTimer.current !== null) clearTimeout(pointerTimer.current)
+            pointerTimer.current = setTimeout(() => { pointerFocus.current = false; pointerTimer.current = null }, 0)
+            if (event && event.pointerType === 'touch') withdraw()
+          }),
+          onClick: chain('onClick', () => {
+            triggers.current.focus = false
+            cancel()
+            setVisible(false)
+          }),
+          onFocus: chain('onFocus', () => {
+            if (pointerFocus.current) return
+            triggers.current.focus = true
+            afterDelay(focusDelayMs)
+          }),
+          onBlur: chain('onBlur', () => {
+            triggers.current.focus = false
+            cancel()
+            if (!triggers.current.hover) setVisible(false)
+          }),
+        }
+        const bubble = visible && typeof label === 'string' && label !== ''
+          ? h('span', {
+              ref: bubbleRef,
+              role: 'tooltip',
+              className: 'dsh-tooltip',
+              'data-side': side,
+              style: { left: 0, top: 0, visibility: 'hidden', ...(maxWidth === undefined ? {} : { maxWidth: 'min(' + maxWidth + 'px, calc(100vw - 24px))' }) },
+            }, h('span', { className: 'dsh-tooltip-label' }, label))
+          : null
+        return h(Fragment, null, cloneElement(anchor, propsForAnchor), bubble)
+      }
+
+      return { Tooltip, CSS: TOOLTIP_CSS, placeTooltip }
+    }
+    shared.tooltip = createTooltip(require("react"))
     const parts = []
     const add = (part) => { if (part !== null && part !== undefined) parts.push(part); return part }
     add((({factory(require) {
@@ -166,6 +385,8 @@ window.__ModuleLoader__.load({
     add((({factory(require, shared = {}) {
     const React = require('react')
     const h = React.createElement
+    const tooltip = shared.tooltip ?? (typeof createTooltip === 'function' ? createTooltip(React) : null)
+    const Tooltip = tooltip ? tooltip.Tooltip : null
     if (shared) shared.createAnswerModeStore = createStore
     const PATH = '/assist-suite/answer-mode'
     const FEATURE_STORE_KEY = '__SESSION_CONTROL_FEATURES__'
@@ -180,12 +401,13 @@ window.__ModuleLoader__.load({
     // The host's Agent can trail the Session it serves by a few hundred milliseconds.
     const NOT_READY_TRIES = 20
     const NOT_READY_DELAY_MS = 250
+    const IDLE_POLL_MS = 1000
     const MODES = [
-      { id: 'chat', label: 'Chat', description: '只对话与阅读，不改本机文件。' },
-      { id: 'plan', label: 'Plan', description: '先澄清需求，再输出可执行计划。' },
-      { id: 'debug', label: 'Debug', description: '复现问题、定位根因并验证。' },
-      { id: 'agent', label: 'Agent', description: '保留智能体的全部工具。' },
+      { id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' },
+      { id: 'agent', label: '执行', description: '保留智能体的全部工具。' },
     ]
+    const MODE_ALIASES = { chat: 'chat', plan: 'chat', debug: 'agent', agent: 'agent' }
+    const normalizeMode = value => typeof value === 'string' && Object.hasOwn(MODE_ALIASES, value) ? MODE_ALIASES[value] : null
     const modeIds = new Set(MODES.map(mode => mode.id))
     const isSession = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id) && id !== 'new' && id !== 'undefined'
 
@@ -218,22 +440,26 @@ window.__ModuleLoader__.load({
             throw failure
           }
           const value = payload.data
-          if (!value || (value.mode !== null && !modeIds.has(value.mode)) || typeof value.canSwitch !== 'boolean') {
+          const mode = value?.mode === null ? null : normalizeMode(value?.mode)
+          if (!value || (value.mode !== null && mode === null) || typeof value.canSwitch !== 'boolean') {
             throw new Error('回答模式状态无效，请刷新重试。')
           }
+          const suppliedModes = Array.isArray(value.modes) ? value.modes : []
+          const twoModeCatalog = suppliedModes.length === 2
+            && suppliedModes.every(entry => entry?.id === 'chat' || entry?.id === 'agent')
           const modes = MODES.map(mode => {
-            const supplied = Array.isArray(value.modes) ? value.modes.find(entry => entry?.id === mode.id) : null
+            const supplied = twoModeCatalog ? suppliedModes.find(entry => entry?.id === mode.id) : null
             return supplied && typeof supplied.label === 'string' && typeof supplied.description === 'string' ? { ...mode, label: supplied.label, description: supplied.description } : mode
           })
-          return { mode: value.mode, canSwitch: value.canSwitch, modes, reason: typeof value.reason === 'string' ? value.reason : '' }
+          return { mode, canSwitch: value.canSwitch, modes, reason: typeof value.reason === 'string' ? value.reason : '' }
         }
-        async function load() {
+        async function load(force = false) {
           if (!isSession(id)) {
             publish({ status: 'error', canSwitch: false, error: '当前会话尚未就绪。' })
             return false
           }
           if (state.saving) return false
-          if (loading) return loading
+          if (loading && !force) return loading
           const current = ++generation
           if (state.status !== 'ready') publish({ status: 'loading', canSwitch: false, error: null })
           loading = (async () => {
@@ -260,13 +486,14 @@ window.__ModuleLoader__.load({
           return loading
         }
         async function select(mode) {
-          if (!modeIds.has(mode) || state.saving || state.status !== 'ready' || !state.canSwitch) return false
+          const target = normalizeMode(mode)
+          if (target === null || !modeIds.has(target) || state.saving || state.status !== 'ready' || !state.canSwitch) return false
           const current = ++generation
           pending = 0
           loading = null
           publish({ saving: true, error: null })
           try {
-            const value = await request({ mode })
+            const value = await request({ mode: target })
             if (current === generation) publish({ ...value, status: 'ready', saving: false, error: null })
             return current === generation
           } catch (error) {
@@ -295,8 +522,6 @@ window.__ModuleLoader__.load({
     function ModeGlyph({ mode }) {
       const common = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true }
       const stroke = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }
-      if (mode === 'plan') return h('svg', common, h('path', { d: 'M5 4h7M5 8h7M5 12h4M2.5 4h.01M2.5 8h.01M2.5 12h.01', ...stroke }))
-      if (mode === 'debug') return h('svg', common, h('path', { d: 'M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6ZM5.4 7H3M13 7h-2.4M5.8 9.4 4 11.2M10.2 9.4 12 11.2M5 5.2 6.3 6.4M11 5.2 9.7 6.4', ...stroke }))
       if (mode === 'agent') return h('svg', common, h('path', { d: 'M9.2 1.8 3.5 9h3.2L6.3 14.2 12.5 7H9.2V1.8Z', ...stroke }))
       return h('svg', common, h('path', { d: 'M3 3.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z', ...stroke }))
     }
@@ -322,15 +547,24 @@ window.__ModuleLoader__.load({
       const disabled = busy || state.saving || state.status !== 'ready' || !state.canSwitch
       const selected = state.modes.find(mode => mode.id === state.mode)
       const label = state.saving ? '切换中…' : state.status === 'loading' || state.status === 'idle' ? '加载模式…' : selected?.label ?? '模式异常'
-      const reason = busy ? '请等待回答完成或停止后切换模式。' : state.saving ? '正在保存回答模式。' : state.error || state.reason || selected?.description || '选择本会话的回答模式。'
+      const reason = busy
+        ? '请等待回答完成或停止后切换模式。'
+        : state.saving
+          ? '正在保存回答模式。'
+          : state.error || state.reason
+            || (state.status !== 'ready'
+              ? '正在读取回答模式。'
+              : !state.canSwitch ? '当前暂时无法切换回答模式。' : selected?.description || '选择本会话的回答模式。')
 
       React.useEffect(() => {
         setOpen(false)
         if (hidden) return undefined
-        session.load()
-        const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) session.load() }, 3000)
+        // 强制刷新以覆盖回答期间发出的旧轮询请求。
+        void session.load(true)
+        // busy 变化会重置本效果并立即刷新。
+        const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) void session.load() }, IDLE_POLL_MS)
         return () => clearInterval(timer)
-      }, [session, hidden])
+      }, [session, hidden, busy])
 
       React.useEffect(() => {
         if (disabled) setOpen(false)
@@ -365,17 +599,23 @@ window.__ModuleLoader__.load({
       }
 
       if (hidden) return null
-      return h('div', { className: 'am-control', ref: root },
+      const triggerWrap = h('span', { className: 'am-trigger-wrap' + (disabled ? ' is-disabled' : '') },
         h('button', {
           ref: trigger, type: 'button', className: 'am-trigger', disabled,
-          title: reason, 'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
+          'aria-label': '回答模式：' + label, 'aria-haspopup': 'menu',
           'aria-expanded': open, 'aria-busy': state.saving || state.status === 'loading',
           onClick: () => { if (!disabled) { setOpen(!open); session.load() } },
           onKeyDown: event => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
             else if (event.key === 'Escape') close()
           },
-        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))),
+        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
+      // 禁用按钮吞悬停，原因放外层；悬停/聚焦提示由共享 Tooltip 渲染。
+      const triggerNode = Tooltip
+        ? h(Tooltip, { label: reason, side: 'top', align: 'center', delayMs: 250, maxWidth: 300 }, triggerWrap)
+        : triggerWrap
+      return h('div', { className: 'am-control', ref: root },
+        triggerNode,
         open ? h('div', { className: 'am-menu', role: 'menu', 'aria-label': '回答模式', ref: menu, onKeyDown: onMenuKey },
           state.modes.map(mode => h('button', {
             type: 'button', className: 'am-option', role: 'menuitemradio', key: mode.id,
@@ -396,7 +636,8 @@ window.__ModuleLoader__.load({
 .am-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--am-border);border-radius:999px;background:transparent;color:var(--am-text);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
 .am-trigger:hover:not(:disabled),.am-option:hover,.am-option:focus-visible{background:var(--dsw-alias-interactive-bg-hover-solid,rgba(127,127,127,.12))}
 .am-trigger:focus-visible,.am-option:focus-visible,.am-retry:focus-visible{outline:2px solid var(--am-accent);outline-offset:2px}
-.am-trigger:disabled{color:var(--am-muted);cursor:not-allowed}
+.am-trigger-wrap{display:inline-flex;flex:none}.am-trigger-wrap.is-disabled{cursor:default}
+.am-trigger:disabled{color:var(--am-muted);cursor:default;pointer-events:none}
 .am-glyph{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none}.am-label{font-weight:500}.am-caret{flex:none;color:var(--am-muted)}
 .am-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:264px;max-width:calc(100vw - 40px);padding:6px;border:1px solid var(--am-border);border-radius:12px;background:var(--am-raised);box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12))}
 .am-option{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:var(--am-text);text-align:left;font:inherit;cursor:pointer}
@@ -404,7 +645,7 @@ window.__ModuleLoader__.load({
 .am-error{position:absolute;bottom:calc(100% + 8px);left:0;z-index:999;box-sizing:border-box;display:flex;align-items:center;gap:9px;width:264px;max-width:calc(100vw - 40px);padding:9px 11px;border:1px solid var(--am-border);border-radius:10px;background:var(--am-raised);color:var(--am-danger-ink);font-size:12px;line-height:18px;overflow-wrap:anywhere;box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12))}.am-retry{flex:none;border:0;background:transparent;color:var(--am-accent);font:inherit;cursor:pointer;padding:3px}
 @media(max-width:480px){.am-trigger{height:32px;padding:0 9px}.am-menu,.am-error{max-width:calc(100vw - 32px)}}
 @media(prefers-reduced-motion:reduce){.am-trigger{transition:none}}
-`
+` + (tooltip ? tooltip.CSS : '')
     function ensureStyles() {
       if (typeof document === 'undefined' || document.querySelector('style[data-plugin-css="session-control-answer-mode"]')) return
       const style = document.createElement('style')
@@ -415,7 +656,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      __test: { createStore, ModeButton, MODES, CSS, FEATURE_STORE_KEY },
+      __test: { createStore, ModeButton, MODES, CSS, FEATURE_STORE_KEY, Tooltip },
       // Panel 和 Workbench 摘要共用同一个 store（由构建后的模块传入 shared）。
       apply(ctx) {
         ensureStyles()
@@ -447,7 +688,7 @@ window.__ModuleLoader__.load({
     const FEATURE_STORE_KEY = '__SESSION_CONTROL_FEATURES__'
     const HARNESS_CHANNEL = '/harness-settings'
     const NAV_VIEWS = ['overview', 'answer-mode', 'team', 'defaults']
-    const MODE_LABELS = { chat: 'Chat', plan: 'Plan', debug: 'Debug', agent: 'Agent' }
+    const MODE_LABELS = { chat: '讨论', agent: '执行', plan: '讨论', debug: '执行' }
 
     const STRINGS = {
       zh: {
@@ -466,7 +707,7 @@ window.__ModuleLoader__.load({
         openRd: '打开研发面板',
         openRdFailed: '无法打开研发面板：{message}',
         modeTitle: '回答模式',
-        modeIntro: '回答模式决定当前会话能用哪些工具。Chat 与 Plan 只读，Debug 与 Agent 保留全部工具。',
+        modeIntro: '回答模式决定当前会话能用哪些工具。讨论只读，执行保留全部工具。',
         modeLoading: '正在读取回答模式…',
         modeSaving: '正在保存回答模式…',
         modeCurrent: '当前模式：{mode}',
@@ -482,14 +723,16 @@ window.__ModuleLoader__.load({
         teamSingleDesc: '当前会话独立完成本轮任务。',
         teamTeamDesc: '根会话与子代理可以共享任务板并分工。',
         teamUnknown: '当前会话没有团队协作状态（宿主未启用 Agent Teams，或会话尚未同步）。',
+        teamLockUnknown: '正在等待当前会话的引擎与模型锁定状态，确认前无法切换协作方式。',
         teamChild: '当前会话是子代理，协作方式由所属根会话决定。',
         teamNoApi: '当前宿主未提供 remote.agentTeams 接口，这里只读；输入框下方的协作开关保持不变。',
         teamSaved: '协作方式已更新。',
         teamFailed: '切换协作方式失败：{message}',
         teamBusy: '正在保存协作方式…',
         teamNote: '输入框下方的现有协作开关保持不变，两处修改的是同一份会话状态。',
+        teamLocked: '当前会话已锁定引擎与模型，无法切换协作方式。请新建会话。',
         defaultsTitle: '新会话默认',
-        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。只影响之后新建的会话。',
+        defaultsIntro: '来自 Harness 的 /harness-settings（load / save-session-defaults）。仅应用到之后新建的空白根会话一次；已有的、复用的、恢复的与已绑定的会话均不改动。',
         defaultsLoading: '正在读取新会话默认设置…',
         defaultsUnavailable: '无法读取 Harness 的新会话默认设置：{message}。此处只读。',
         defaultsReadOnly: '默认设置只读：当前 profile 的配置不可写，或宿主没有返回可用的 revision。',
@@ -532,7 +775,7 @@ window.__ModuleLoader__.load({
         openRd: 'Open R&D panel',
         openRdFailed: 'Could not open the R&D panel: {message}',
         modeTitle: 'Answer mode',
-        modeIntro: 'Answer mode decides which tools this session can use. Chat and Plan are read-only; Debug and Agent keep every tool.',
+        modeIntro: 'Answer mode decides which tools this session can use. Discuss is read-only; Execute keeps every tool.',
         modeLoading: 'Loading answer mode…',
         modeSaving: 'Saving answer mode…',
         modeCurrent: 'Current mode: {mode}',
@@ -548,14 +791,16 @@ window.__ModuleLoader__.load({
         teamSingleDesc: 'This session finishes the turn on its own.',
         teamTeamDesc: 'The root session and subagents can share a task board and split the work.',
         teamUnknown: 'No team state for this session (Agent Teams is not enabled, or the session has not synced yet).',
+        teamLockUnknown: 'Waiting for the engine and model lock state of this session; collaboration cannot be changed until it is confirmed.',
         teamChild: 'This session is a subagent; its root session decides collaboration.',
         teamNoApi: 'This host does not expose remote.agentTeams; this section is read-only and the composer switch is unchanged.',
         teamSaved: 'Collaboration updated.',
         teamFailed: 'Could not switch collaboration: {message}',
         teamBusy: 'Saving collaboration…',
         teamNote: 'The existing composer switch is unchanged; both edit the same session state.',
+        teamLocked: 'This session is locked to an engine and model; collaboration cannot be changed. Create a new session.',
         defaultsTitle: 'New-session defaults',
-        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Affects only sessions created later.',
+        defaultsIntro: 'Read and saved through Harness /harness-settings (load / save-session-defaults). Applied once only to newly created blank root sessions; existing, reused, resumed and bound sessions are left unchanged.',
         defaultsLoading: 'Loading new-session defaults…',
         defaultsUnavailable: 'Could not read Harness new-session defaults: {message}. This section is read-only.',
         defaultsReadOnly: 'Defaults are read-only: this profile is not writable, or the host returned no usable revision.',
@@ -685,7 +930,18 @@ window.__ModuleLoader__.load({
         if (typeof sessionsService?.subagentAddress === 'function' && sessionsService.subagentAddress(sessionId) !== undefined) return true
       } catch {}
       const row = sessionRowOf(list, sessionId)
-      return row?.origin === 'subagent' || typeof row?.parentId === 'string'
+      return row?.origin === 'subagent'
+    }
+
+    function teamLockedOf(list, sessionId) {
+      if (!sessionId) return false
+      const values = list?.projectionsBySession?.[sessionId]?.values
+      if (!values || typeof values !== 'object' || !Object.hasOwn(values, 'modelSelectionLock')) return null
+      const lock = values.modelSelectionLock
+      if (lock === null) return false
+      if (lock === undefined) return null
+      if (typeof lock !== 'object' || Array.isArray(lock)) return null
+      return lock.selection !== null && lock.selection !== undefined
     }
 
     function resumeStateOf(list, sessionId) {
@@ -869,7 +1125,8 @@ window.__ModuleLoader__.load({
       '.sc-btn:hover:not(:disabled){filter:brightness(0.97)}',
       '.sc-option:hover:not(:disabled){border-color:var(--dsw-alias-border-l3)}',
       '.sc-btn:focus-visible,.sc-option:focus-visible,.sc-switch:focus-visible,.sc-link:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}',
-      '.sc-option:disabled,.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
+      '.sc-option:disabled{opacity:0.55;cursor:default}',
+      '.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
       '.sc-section:focus{outline:none}',
       '@media (prefers-reduced-motion:reduce){.sc-section{scroll-behavior:auto}}',
     ].join('\n')
@@ -879,7 +1136,7 @@ window.__ModuleLoader__.load({
     function radioOption(key, selected, disabled, label, description, onClick) {
       return h('button', {
         key, type: 'button', role: 'radio', className: 'sc-option', 'aria-checked': selected, disabled,
-        style: { ...S.option, ...(selected ? S.optionSelected : {}), ...(disabled ? { cursor: 'not-allowed' } : {}) },
+        style: { ...S.option, cursor: disabled ? 'default' : 'pointer', ...(selected ? S.optionSelected : {}) },
         onClick,
       },
       h('span', { style: S.optionBody },
@@ -911,10 +1168,12 @@ window.__ModuleLoader__.load({
       const running = select(state => resumeStateOf(state, sessionId))
       const presetId = select(state => presetOf(state, sessionId))
       const teamEnabled = select(state => teamEnabledOf(state, sessionId))
+      const teamLocked = select(state => teamLockedOf(state, sessionId))
       const childSession = select(state => isSubagentSession(api.sessions, state, sessionId))
       const nav = React.useSyncExternalStore(navigation.subscribe, navigation.getSnapshot)
       const features = featureStore()
       const featureSnapshot = React.useSyncExternalStore(features.subscribe, features.getSnapshot)
+      const featureOn = features.isEnabled('answerMode') !== false
       const modeSession = store.forSession(sessionId ? String(sessionId) : '')
       const modeState = React.useSyncExternalStore(modeSession.subscribe, modeSession.getSnapshot)
       const defaultsState = React.useSyncExternalStore(defaults.subscribe, defaults.getSnapshot)
@@ -928,15 +1187,15 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         if (!sessionId) return undefined
-        void modeSession.load()
+        void modeSession.load(true)
         const timer = setInterval(() => {
           if (typeof document === 'undefined' || !document.hidden) void modeSession.load()
         }, 3000)
         return () => clearInterval(timer)
-      }, [modeSession, sessionId])
+      }, [modeSession, sessionId, running, featureOn])
 
       React.useEffect(() => {
-        void defaults.ensureLoaded()
+        void defaults.refresh()
       }, [defaults])
 
       React.useEffect(() => {
@@ -964,7 +1223,7 @@ window.__ModuleLoader__.load({
       }, [nav.view, nav.nonce])
 
       async function chooseTeam(enabled) {
-        if (teamPending || !sessionId) return
+        if (teamPending || !sessionId || teamLocked !== false) return
         setTeamPending(true)
         setTeamError('')
         setTeamNotice('')
@@ -1003,7 +1262,6 @@ window.__ModuleLoader__.load({
         return harnessErrorText(defaultsState, t)
       }
 
-      const featureOn = features.isEnabled('answerMode') !== false
       const selectedMode = modeState.modes.find(mode => mode.id === modeState.mode)
       const modeDisabled = !sessionId || !featureOn || running || modeState.saving || modeState.status !== 'ready' || modeState.canSwitch !== true
       let modeReason = ''
@@ -1016,10 +1274,12 @@ window.__ModuleLoader__.load({
       else modeReason = modeState.error || modeState.reason || (selectedMode ? selectedMode.description : '')
       const modeTitleText = selectedMode && modeState.status === 'ready' ? t('modeCurrent', { mode: selectedMode.label }) : (modeState.status === 'error' ? t('modeUnavailable') : t('modeLoading'))
 
-      const teamActionable = Boolean(sessionId) && !childSession && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
+      const teamActionable = Boolean(sessionId) && !childSession && teamLocked === false && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
       let teamReason = ''
       if (!sessionId) teamReason = t('noSession')
       else if (childSession) teamReason = t('teamChild')
+      else if (teamLocked === true) teamReason = t('teamLocked')
+      else if (teamLocked === null) teamReason = t('teamLockUnknown')
       else if (typeof teamEnabled !== 'boolean') teamReason = t('teamUnknown')
       else if (!teamService || typeof teamService.setEnabled !== 'function') teamReason = t('teamNoApi')
       else if (teamPending) teamReason = t('teamBusy')
@@ -1318,7 +1578,7 @@ window.__ModuleLoader__.load({
       __test: {
         STRINGS, CSS, S, NS, PANEL_ID, RD_PANEL_ID, FEATURE_STORE_KEY, NAV_VIEWS,
         makeT, normalizeView, createNavigationStore, createValueBridge, createDefaultsStore,
-        currentSessionId, presetOf, teamEnabledOf, isSubagentSession, resumeStateOf,
+        currentSessionId, presetOf, teamEnabledOf, teamLockedOf, isSubagentSession, resumeStateOf,
         normalizeHarnessDoc, composeDefaults, modelOf, summaryModelOf, collaborationOf, harnessErrorText,
         SessionControlPage, PanelIcon, featureStore,
       },
