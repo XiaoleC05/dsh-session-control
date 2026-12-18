@@ -1,5 +1,9 @@
 # 变更日志
 
+## 0.2.3 — 2026-12-18
+
+- 修复回答模式样式注入：已存在 `style[data-plugin-css="session-control-answer-mode"]` 时更新其 textContent，插件重载后新按钮/Tooltip 样式立即生效。
+
 ## 0.2.2 — 2026-12-18
 
 - 回答模式「执行」触发器对齐 DSH 原生权限触发器：13px/20px、500 字重、4px 间距、无边框、原生 sm 圆角与 hover/focus 模型，图标升至 16px。

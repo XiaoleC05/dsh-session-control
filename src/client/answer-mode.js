@@ -268,7 +268,9 @@ window.__ModuleLoader__.load({
 @media(prefers-reduced-motion:reduce){.am-trigger{transition:none}}
 ` + (tooltip ? tooltip.CSS : '')
     function ensureStyles() {
-      if (typeof document === 'undefined' || document.querySelector('style[data-plugin-css="session-control-answer-mode"]')) return
+      if (typeof document === 'undefined') return
+      const existing = document.querySelector('style[data-plugin-css="session-control-answer-mode"]')
+      if (existing) { if (typeof existing === 'object' && existing.textContent !== CSS) existing.textContent = CSS; return }
       const style = document.createElement('style')
       style.dataset.pluginCss = 'session-control-answer-mode'
       style.textContent = CSS
