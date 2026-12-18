@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { ANSWER_MODE_SERVICE, apply, Config, inject, name } from '../index.js'
 import { FEATURES, FEATURES_PATH, createFeatureGate } from '../src/features.js'
 import { createModeController, MODE_PATH } from '../src/answer-mode/index.js'
-import { GRILLING_SKILL, GRILL_ME_SKILL } from '../src/skills.js'
+import { GRILLING_SKILL } from '../src/skills.js'
 
 const ADMITTED = { signal: new AbortController().signal }
 
@@ -98,15 +98,14 @@ test('apply mounts the preserved mode route, the new feature route, guard and de
   assert.equal(h.sections.length, 0)
   assert.equal(typeof h.provided.answerMode?.effectiveMode, 'function')
   assert.equal(Object.isFrozen(h.provided.answerMode), true)
-  assert.deepEqual([...h.registeredSkills.keys()], ['grilling', 'grill-me'])
+  assert.deepEqual([...h.registeredSkills.keys()], ['grilling'])
   assert.equal(h.registeredSkills.get('grilling').content, GRILLING_SKILL)
-  assert.equal(h.registeredSkills.get('grill-me').content, GRILL_ME_SKILL)
   assert.match(GRILLING_SKILL, /设计树与轮次/)
   assert.match(GRILLING_SKILL, /ask_user_question/)
-  assert.match(GRILL_ME_SKILL, /grilling/)
   assert.equal(h.registeredSkills.get('grilling').invocation.modelInvocable, true)
-  assert.equal(h.registeredSkills.get('grill-me').invocation.userInvocable, true)
-  assert.equal(h.registeredSkills.get('grill-me').invocation.modelInvocable, false)
+  assert.equal(h.registeredSkills.get('grilling').invocation.userInvocable, true)
+  assert.match(h.registeredSkills.get('grilling').description, /拷问我 \/ grill me \/ 压测这个方案/)
+  assert.match(h.registeredSkills.get('grilling').whenToUse, /grill me/)
 
   const initial = await call(h.routes.get(FEATURES_PATH), 'GET')
   assert.equal(initial.statusCode, 200)
@@ -117,7 +116,7 @@ test('apply mounts the preserved mode route, the new feature route, guard and de
   assert.equal(FEATURES.length, 2)
 })
 
-test('toggling grilling removes and restores both runtime skills, and persists only the feature keys', async () => {
+test('toggling grilling removes and restores the runtime skill, and persists only the feature keys', async () => {
   const edits = []
   const configEditor = {
     async edit(entry, project) {
@@ -126,7 +125,7 @@ test('toggling grilling removes and restores both runtime skills, and persists o
     },
   }
   const h = hostHarness({ configEditor })
-  assert.equal(h.registeredSkills.size, 2)
+  assert.equal(h.registeredSkills.size, 1)
 
   const off = await call(h.routes.get(FEATURES_PATH), 'POST', { id: 'grilling', enabled: false })
   assert.equal(off.statusCode, 200)
@@ -141,16 +140,16 @@ test('toggling grilling removes and restores both runtime skills, and persists o
 
   const on = await call(h.routes.get(FEATURES_PATH), 'POST', { id: 'grilling', enabled: true })
   assert.equal(on.statusCode, 200)
-  assert.deepEqual([...h.registeredSkills.keys()], ['grilling', 'grill-me'])
+  assert.deepEqual([...h.registeredSkills.keys()], ['grilling'])
   assert.equal(h.registeredSkills.get('grilling').content, GRILLING_SKILL)
 })
 
-test('config features.grilling=false starts with no skills and the new route can turn them back on', async () => {
+test('config features.grilling=false starts with no skills and the new route can turn it back on', async () => {
   const h = hostHarness({ config: { features: { grilling: false, answerMode: true } } })
   assert.equal(h.registeredSkills.size, 0)
   const res = await call(h.routes.get(FEATURES_PATH), 'POST', { id: 'grilling', enabled: true })
   assert.equal(res.statusCode, 200)
-  assert.equal(h.registeredSkills.size, 2)
+  assert.equal(h.registeredSkills.size, 1)
 })
 
 test('the host applies with no skills service and without ctx.inject, and still mounts the mode route', () => {

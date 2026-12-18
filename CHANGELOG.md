@@ -1,5 +1,10 @@
 # 变更日志
 
+## 0.2.5 — 2026-12-18
+
+- 合并运行时拷问技能：删除 72 字的重定向入口 `grill-me`，只保留一个 `grilling`（modelInvocable 与 userInvocable 均为 true），并将“拷问我 / grill me / 压测这个方案”触发语并入它的 description 和 whenToUse；原 `grilling` 提示词正文不变。
+- 功能说明与面板只提 `grilling`；关闭拷问开关会移除这一个技能；相关测试同步为单技能注册与恢复。
+
 ## 0.2.4 — 2026-12-18
 
 - 回答模式菜单对齐 DSH 原生 Menu：4px 内边距、16px 圆角、发丝描边加 prominent 阴影、`--dsw-menu-surface-fill` 半透明表面与 40px backdrop blur；选项行最小高 34px、6px/8px 间距、12px 圆角，标签 13/20、说明 12/16 caption 字阶，选中改为 14px 原生轮廓勾（不再着色加粗）。

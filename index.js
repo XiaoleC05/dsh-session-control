@@ -5,7 +5,7 @@
  *   - 挂上 assist-suite 的 answer-mode 路由、工具 guard 与只读策略；
  *   - 向 Host 提供只读 effective answer mode 服务（answerMode），无消费者时不影响行为；
  *   - 提供两个功能开关的读取/写回路由（新路径 /session-control/features）；
- *   - 注册 grilling / grill-me 运行时技能，技能服务不存在时静默跳过。
+ *   - 注册 grilling 运行时技能，技能服务不存在时静默跳过。
  *
  * 主面板、输入框模式胶囊和协作方式都在 client.js 中。
  */

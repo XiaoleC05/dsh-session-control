@@ -18,8 +18,8 @@ export const FEATURES = Object.freeze([
   {
     id: 'grilling', group: 'skills',
     zh: '拷问技能', en: 'Grilling skills',
-    zhDesc: '运行时技能 grilling 与 grill-me：按轮次把方案问清楚。',
-    enDesc: 'Runtime skills "grilling" and "grill-me": walk a design tree in rounds.',
+    zhDesc: '运行时技能 grilling：按轮次把方案问清楚。',
+    enDesc: 'Runtime skill "grilling": walk a design tree in rounds.',
   },
 ])
 
