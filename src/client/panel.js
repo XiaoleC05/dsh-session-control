@@ -12,6 +12,8 @@ window.__ModuleLoader__.load({
   factory(require, shared = {}) {
     const React = require('react')
     const h = React.createElement
+    const tooltip = shared.tooltip ?? null
+    const Tooltip = tooltip ? tooltip.Tooltip : null
     const NS = 'session-control'
     const PANEL_ID = 'session-control'
     const RD_PANEL_ID = 'rd-hub'
@@ -630,13 +632,14 @@ window.__ModuleLoader__.load({
         { id: 'grilling', label: t('featureGrilling') },
       ]
 
+      const sessionChip = h('span', { style: S.sessionChip },
+        h('span', null, t('sessionLabel') + '：'),
+        h('span', { style: S.sessionValue }, sessionTitle || sessionId || t('noSessionShort')))
       const header = h('header', { id: 'sc-section-overview', tabIndex: -1, className: 'sc-section', style: { ...S.header, marginBottom: 16 } },
         h('div', null,
           h('h1', { style: S.h1 }, t('title')),
           h('p', { style: S.sub }, t('subtitle'))),
-        h('span', { style: S.sessionChip, title: sessionId || '' },
-          h('span', null, t('sessionLabel') + '：'),
-          h('span', { style: S.sessionValue }, sessionTitle || sessionId || t('noSessionShort'))))
+        Tooltip && sessionId ? h(Tooltip, { label: sessionId, side: 'bottom', delayMs: 250, maxWidth: 300 }, sessionChip) : sessionChip)
 
       const presetCard = h('section', { 'aria-labelledby': 'sc-title-preset', style: S.card },
         h('h2', { id: 'sc-title-preset', style: S.h2 }, t('presetTitle')),
@@ -723,7 +726,7 @@ window.__ModuleLoader__.load({
         featureError ? h('p', { style: S.error, role: 'alert' }, featureError) : null)
 
       return h('div', { style: S.page },
-        h('style', null, CSS),
+        h('style', null, CSS + (tooltip ? tooltip.CSS : '')),
         h('div', { style: S.wrap },
           header,
           h('div', { style: S.grid }, presetCard, modeCard, teamCard),

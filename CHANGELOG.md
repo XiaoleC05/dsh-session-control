@@ -1,5 +1,10 @@
 # 变更日志
 
+## 0.2.2 — 2026-12-18
+
+- 回答模式「执行」触发器对齐 DSH 原生权限触发器：13px/20px、500 字重、4px 间距、无边框、原生 sm 圆角与 hover/focus 模型，图标升至 16px。
+- 回答模式菜单的「讨论」「执行」选项改用共享原生样式 Tooltip，不再显示浏览器方形 title；会话芯片的完整 sessionId 也改用同款 Tooltip。
+
 ## 0.2.1 — 2026-12-18
 
 - 回答模式胶囊的 Tooltip 源码归位到 src/client/tooltip.js，build-client 与测试改从本仓库读取。提示框样式对齐 DSH 原生 Tooltip：transform 定位、data-align/data-side、z-index 100、主题 token 不再带硬编码兜底。重新生成 client.js。

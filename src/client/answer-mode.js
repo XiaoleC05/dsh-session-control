@@ -138,7 +138,7 @@ window.__ModuleLoader__.load({
     }
 
     function ModeGlyph({ mode }) {
-      const common = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true }
+      const common = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true }
       const stroke = { stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }
       if (mode === 'agent') return h('svg', common, h('path', { d: 'M9.2 1.8 3.5 9h3.2L6.3 14.2 12.5 7H9.2V1.8Z', ...stroke }))
       return h('svg', common, h('path', { d: 'M3 3.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z', ...stroke }))
@@ -227,7 +227,7 @@ window.__ModuleLoader__.load({
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!disabled) setOpen(true) }
             else if (event.key === 'Escape') close()
           },
-        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
+        }, h('span', { className: 'am-glyph', 'aria-hidden': true }, h(ModeGlyph, { mode: state.mode })), h('span', { className: 'am-label' }, label), h('svg', { className: 'am-caret', width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true }, h('path', { d: 'm3 4.5 3 3 3-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
       // 禁用按钮吞悬停，原因放外层；悬停/聚焦提示由共享 Tooltip 渲染。
       const triggerNode = Tooltip
         ? h(Tooltip, { label: reason, side: 'top', align: 'center', delayMs: 250, maxWidth: 300 }, triggerWrap)
@@ -235,12 +235,14 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'am-control', ref: root },
         triggerNode,
         open ? h('div', { className: 'am-menu', role: 'menu', 'aria-label': '回答模式', ref: menu, onKeyDown: onMenuKey },
-          state.modes.map(mode => h('button', {
-            type: 'button', className: 'am-option', role: 'menuitemradio', key: mode.id,
-            'aria-checked': state.mode === mode.id, tabIndex: -1,
-            title: mode.description,
-            onClick: () => choose(mode.id),
-          }, h('span', { className: 'am-option-copy' }, h('span', { className: 'am-option-label' }, mode.label), h('span', { className: 'am-description' }, mode.description)), h('span', { className: 'am-check', 'aria-hidden': true }, state.mode === mode.id ? '✓' : ''))),
+          state.modes.map(mode => {
+            const option = h('button', {
+              type: 'button', className: 'am-option', role: 'menuitemradio',
+              'aria-checked': state.mode === mode.id, tabIndex: -1,
+              onClick: () => choose(mode.id),
+            }, h('span', { className: 'am-option-copy' }, h('span', { className: 'am-option-label' }, mode.label), h('span', { className: 'am-description' }, mode.description)), h('span', { className: 'am-check', 'aria-hidden': true }, state.mode === mode.id ? '✓' : ''));
+            return Tooltip ? h(Tooltip, { key: mode.id, label: mode.description, side: 'right', delayMs: 250, maxWidth: 300 }, option) : option;
+          }),
         ) : null,
         state.status === 'error' ? h('div', { className: 'am-error', role: 'alert' },
           h('span', null, state.error),
@@ -251,12 +253,13 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 .am-control{position:relative;display:inline-flex;align-items:center;flex:none;font:inherit;--am-info:var(--dsw-alias-button-info-fill,#2563eb);--am-text:var(--dsw-alias-label-primary,#1f2328);--am-muted:var(--dsw-alias-label-secondary,#737780);--am-border:var(--dsw-alias-border-l2,rgba(127,127,127,.25));--am-accent:color-mix(in srgb,var(--am-info) 78%,var(--am-text));--am-danger:var(--dsw-alias-state-error-primary,#c43b3b);--am-danger-ink:color-mix(in srgb,var(--am-danger) 60%,var(--am-text));--am-raised:var(--dsw-alias-bg-layer-2,#fff)}
-.am-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--am-border);border-radius:999px;background:transparent;color:var(--am-text);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
-.am-trigger:hover:not(:disabled),.am-option:hover,.am-option:focus-visible{background:var(--dsw-alias-interactive-bg-hover-solid,rgba(127,127,127,.12))}
-.am-trigger:focus-visible,.am-option:focus-visible,.am-retry:focus-visible{outline:2px solid var(--am-accent);outline-offset:2px}
+.am-trigger{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:220px;height:28px;padding:0 4px 0 12px;border:none;border-radius:var(--dsw-radius-sm);outline:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;font-weight:500;white-space:nowrap;cursor:pointer}
+.am-trigger:hover:not(:disabled),.am-option:hover,.am-option:focus-visible{background:var(--dsw-alias-interactive-bg-hover)}
+.am-trigger:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
+.am-option:focus-visible,.am-retry:focus-visible{outline:2px solid var(--am-accent);outline-offset:2px}
 .am-trigger-wrap{display:inline-flex;flex:none}.am-trigger-wrap.is-disabled{cursor:default}
-.am-trigger:disabled{color:var(--am-muted);cursor:default;pointer-events:none}
-.am-glyph{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none}.am-label{font-weight:500}.am-caret{flex:none;color:var(--am-muted)}
+.am-trigger:disabled{color:var(--dsw-alias-label-dimmed);cursor:default;pointer-events:none}
+.am-glyph{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}.am-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.am-caret{flex:none;color:var(--dsw-alias-label-caption)}
 .am-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:264px;max-width:calc(100vw - 40px);padding:6px;border:1px solid var(--am-border);border-radius:12px;background:var(--am-raised);box-shadow:var(--dsw-elevation-prominent,0 4px 16px rgba(0,0,0,.12))}
 .am-option{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:var(--am-text);text-align:left;font:inherit;cursor:pointer}
 .am-option-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:1px}.am-option-label{font-size:13px;line-height:18px;font-weight:500}.am-description{font-size:11px;line-height:16px;color:var(--am-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.am-check{width:14px;flex:none;font-size:13px;color:var(--am-accent)}.am-option[aria-checked=true]{background:color-mix(in srgb,var(--am-info) 8%,transparent)}.am-option[aria-checked=true] .am-option-label{font-weight:600}
