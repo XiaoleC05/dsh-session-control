@@ -2,16 +2,16 @@
 
 统一会话设置入口：在一个主面板里查看工作预设、切换当前会话的回答模式与协作方式、读取/保存新会话默认设置。回答模式的输入框胶囊继续保留。
 
-> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.3 · 源码 [XiaoleC05/dsh-session-control](https://github.com/XiaoleC05/dsh-session-control) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.4 · 源码 [XiaoleC05/dsh-session-control](https://github.com/XiaoleC05/dsh-session-control) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-本包在 Workbench 受管目录中（`session-control`）。唯一安装源是 独立仓库 GitHub Releases：tag `session-control-v0.2.3`，资产 `dsh-session-control-0.2.3.tgz`。在 Workbench 插件管理中检查更新即可从旧版一次性升级到 0.2.3；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
+本包在 Workbench 受管目录中（`session-control`）。唯一安装源是 独立仓库 GitHub Releases：tag `session-control-v0.2.4`，资产 `dsh-session-control-0.2.4.tgz`。在 Workbench 插件管理中检查更新即可从旧版一次性升级到 0.2.4；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 
 - **工作预设**：说明标准与研发两种用法，只读显示当前 agentPreset（列表摘要或 `agentPreset` 投影可读时），并打开研发面板（主面板 key `rd-hub`）。不写入预设。
-- **回答模式**：读取/切换当前会话的讨论（`chat`，只读）与执行（`agent`，全部工具）；旧值 `plan` 归一化为 `chat`、`debug` 归一化为 `agent`。复用 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
+- **回答模式**：读取/切换当前会话的讨论（`chat`，只读）与执行（`agent`，全部工具）；旧值 `plan` 归一化为 `chat`、`debug` 归一化为 `agent`。输入框菜单对齐原生 Menu；任务进行中触发器仍可点击并提示暂不能切换，保存或加载时才禁用。复用 `src/client/answer-mode.js` store 与 `/assist-suite/answer-mode` 路由。
 - **协作方式**：读取 `agentTeam` 与 `modelSelectionLock` 投影，调用 `ctx.remote.agentTeams.setEnabled(sessionId, enabled)` 切换根会话的单智能体/团队协作；子代理会话与已锁定引擎/模型的会话只读并展示原因。`modelSelectionLock` 投影未加载、缺失或格式异常时按未知处理：禁用协作选项并显示等待/无法确认原因，不调用 `setEnabled`；仅明确加载且未锁定（`modelSelectionLock` 为 `null` 或 selection 为空）才允许操作。原输入框下方协作开关保持不变。
 - **新会话默认**：通过 Harness 的 `/harness-settings` RPC `load` / `save-session-defaults` 读取默认模型与默认协作，可在可写且 revision 有效时切换默认协作；保存后仅应用到之后新建的空白根会话一次，已有的、复用的、恢复的与已绑定的会话均不改动。响应不符合预期时保持只读。
 - **功能开关**：`answerMode` 与 `grilling` 默认开启；面板底部可翻转并尽量写回 loader 行。新客户端使用 `window.__SESSION_CONTROL_FEATURES__`，不读取 `__ASSIST_SUITE_FEATURES__`。

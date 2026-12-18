@@ -1,7 +1,7 @@
 // Keep the read-only mode closed to tools added by future plugins.
 export const MODES = Object.freeze([
-  Object.freeze({ id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' }),
-  Object.freeze({ id: 'agent', label: '执行', description: '保留智能体的全部工具。' }),
+  Object.freeze({ id: 'chat', label: '讨论', description: '只读，不改文件' }),
+  Object.freeze({ id: 'agent', label: '执行', description: '可使用全部工具' }),
 ])
 
 const MODE_ALIASES = Object.freeze({ chat: 'chat', plan: 'chat', debug: 'agent', agent: 'agent' })

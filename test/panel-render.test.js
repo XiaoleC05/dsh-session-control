@@ -53,8 +53,8 @@ function renderCollect(props) {
 }
 
 const MODES = [
-  { id: 'chat', label: '讨论', description: '只读：阅读、搜索与提问，不改文件、不执行命令。' },
-  { id: 'agent', label: '执行', description: '保留智能体的全部工具。' },
+  { id: 'chat', label: '讨论', description: '只读，不改文件' },
+  { id: 'agent', label: '执行', description: '可使用全部工具' },
 ]
 
 function fixture() {
