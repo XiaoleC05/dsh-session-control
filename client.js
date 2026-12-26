@@ -1557,12 +1557,12 @@ window.__ModuleLoader__.load({
       }
 
       if (typeof ctx.inject === 'function') {
-        ctx.inject(['remote', 'remote.agentTeams'], (scope) => {
+        ctx.inject(['remote', 'remote:agentTeams'], (scope) => {
           const service = scope.remote && scope.remote.agentTeams ? scope.remote.agentTeams : null
           teamBridge.set(service)
           return () => { if (teamBridge.getSnapshot() === service) teamBridge.set(null) }
         })
-        ctx.inject(['remote', 'remote.agentPresets'], (scope) => {
+        ctx.inject(['remote', 'remote:agentPresets'], (scope) => {
           const service = scope.remote && scope.remote.agentPresets ? scope.remote.agentPresets : null
           presetBridge.set(service)
           return () => { if (presetBridge.getSnapshot() === service) presetBridge.set(null) }

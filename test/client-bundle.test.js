@@ -100,7 +100,7 @@ function makeContext() {
     inject(deps, callback) {
       const need = deps[deps.length - 1]
       if (need === 'dshWorkbenchSummaries') return callback({ ...ctx, dshWorkbenchSummaries: services.dshWorkbenchSummaries })
-      if (need.startsWith('remote.')) return callback({ ...ctx, remote })
+      if (need === 'remote:agentTeams' || need === 'remote:agentPresets') return callback({ ...ctx, remote })
       if (need === 'skills') return callback(ctx)
       return undefined
     },
@@ -120,6 +120,10 @@ test('the built client registers the composer control, the session-control main 
   assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'sessions', 'connection'])
   assert.deepEqual(plugin.__test.sources, ['features', 'answer-mode', 'panel'])
   assert.equal(plugin.__test.FEATURE_STORE_KEY, '__SESSION_CONTROL_FEATURES__')
+  assert.equal(bundleText.includes("ctx.inject(['remote', 'remote:agentTeams']"), true)
+  assert.equal(bundleText.includes("ctx.inject(['remote', 'remote:agentPresets']"), true)
+  assert.equal(bundleText.includes("'remote.agentTeams'"), false)
+  assert.equal(bundleText.includes("'remote.agentPresets'"), false)
 
   const h = makeContext()
   plugin.apply(h.ctx)

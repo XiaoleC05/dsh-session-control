@@ -1,7 +1,7 @@
 /**
  * 会话控制 — 主面板、协作桥、新会话默认设置与 Workbench 摘要。
  *
- * 与运行中的 DSH 0.3.0-rc.3 对齐：
+ * 目标基线为 DSH 0.4.0-alpha.2（界面样式沿用 0.3.0-rc.3 基线）：
  *   - 当前会话由 sessions.list 快照中 retainedBy.mainView>0 的行确定；
  *   - 团队状态读 agentTeam 投影，切换调用 remote.agentTeams.setEnabled(sessionId, enabled)；
  *   - 当前 preset 读 agentPreset 投影（列表摘要或 projectionsBySession），只读；
@@ -801,12 +801,12 @@ window.__ModuleLoader__.load({
       }
 
       if (typeof ctx.inject === 'function') {
-        ctx.inject(['remote', 'remote.agentTeams'], (scope) => {
+        ctx.inject(['remote', 'remote:agentTeams'], (scope) => {
           const service = scope.remote && scope.remote.agentTeams ? scope.remote.agentTeams : null
           teamBridge.set(service)
           return () => { if (teamBridge.getSnapshot() === service) teamBridge.set(null) }
         })
-        ctx.inject(['remote', 'remote.agentPresets'], (scope) => {
+        ctx.inject(['remote', 'remote:agentPresets'], (scope) => {
           const service = scope.remote && scope.remote.agentPresets ? scope.remote.agentPresets : null
           presetBridge.set(service)
           return () => { if (presetBridge.getSnapshot() === service) presetBridge.set(null) }

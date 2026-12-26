@@ -1,5 +1,11 @@
 # 变更日志
 
+## 0.4.0-alpha.2 — 2026-12-26
+
+- 版本对齐官方 DSH 0.4.0-alpha.2：根包版本由 0.2.5 改为 0.4.0-alpha.2，`engines.dsh` 改为 `^0.4.0-alpha.2`；README 当前版本、发布示例与维护仓链接同步修正。
+- 适配 alpha.1 关联服务键迁移：客户端注入键由 `remote.agentTeams` / `remote.agentPresets` 改为 `remote:agentTeams` / `remote:agentPresets`，属性访问保持不变；测试桩改用新键并重建 `client.js`。
+- `@deepseek-ai/schemastery` 由 `~3.19.0` 升至 `~3.20.2-alpha.4` 并同步 `pnpm-lock.yaml`（pnpm 同时生成 `pnpm-workspace.yaml` 的两个新版本放行条目），继续支持 `Config` 的 `z.object({ features: z.any(), answerMode: z.any() })` 校验；测试同步精确版本断言。
+
 ## 0.2.5 — 2026-12-18
 
 - 合并运行时拷问技能：删除 72 字的重定向入口 `grill-me`，只保留一个 `grilling`（modelInvocable 与 userInvocable 均为 true），并将“拷问我 / grill me / 压测这个方案”触发语并入它的 description 和 whenToUse；原 `grilling` 提示词正文不变。
