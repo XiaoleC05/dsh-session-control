@@ -1,10 +1,10 @@
 # 变更日志
 
-## 0.4.0-alpha.2 — 2026-12-26
+## 0.2.6 — 2026-12-26
 
-- 版本对齐官方 DSH 0.4.0-alpha.2：根包版本由 0.2.5 改为 0.4.0-alpha.2，`engines.dsh` 改为 `^0.4.0-alpha.2`；README 当前版本、发布示例与维护仓链接同步修正。
-- 适配 alpha.1 关联服务键迁移：客户端注入键由 `remote.agentTeams` / `remote.agentPresets` 改为 `remote:agentTeams` / `remote:agentPresets`，属性访问保持不变；测试桩改用新键并重建 `client.js`。
-- `@deepseek-ai/schemastery` 由 `~3.19.0` 升至 `~3.20.2-alpha.4` 并同步 `pnpm-lock.yaml`（pnpm 同时生成 `pnpm-workspace.yaml` 的两个新版本放行条目），继续支持 `Config` 的 `z.object({ features: z.any(), answerMode: z.any() })` 校验；测试同步精确版本断言。
+- 纠正误对齐 DSH 0.4.0-alpha.2 的改动：工作树恢复到 DSH 0.3.0-rc.5 基线的 rc.5 原实现，版本由误用的 0.4.0-alpha.2 回到独立包序列的 0.2.6，`engines.dsh` 改为 `^0.3.0-rc.5`；`@deepseek-ai/schemastery` 回到 `~3.19.0` 并同步 `pnpm-lock.yaml`，移除 alpha.2 新增的 `pnpm-workspace.yaml`。
+- 客户端注入键与构建产物沿用 rc.5 的 `remote.agentTeams` / `remote.agentPresets` 点号写法，`client.js` 与 `src/client/panel.js` 回到 rc.5 实现，不再包含 alpha.1 的冒号键迁移。
+- README 兼容版本、当前版本与安装示例同步为 0.2.6 / DSH 0.3.0-rc.5；升级说明只说明更新器按 SemVer 会识别该版本，实际替换与旧版本保留以目标宿主实机结果为准。manifest 测试断言版本 0.2.6、`engines.dsh` 为 `^0.3.0-rc.5`、schemastery 为 `~3.19.0`。
 
 ## 0.2.5 — 2026-12-18
 

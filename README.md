@@ -2,11 +2,11 @@
 
 统一会话设置入口：在一个主面板里查看工作预设、切换当前会话的回答模式与协作方式、读取/保存新会话默认设置。回答模式的输入框胶囊继续保留。
 
-> 目标基线 DSH 0.4.0-alpha.2 · 当前版本 0.4.0-alpha.2 · 源码 [XiaoleC05/dsh-session-control](https://github.com/XiaoleC05/dsh-session-control) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+> 兼容 DSH 0.3.0-rc.5 · 当前版本 0.2.6 · 源码 [XiaoleC05/dsh-session-control](https://github.com/XiaoleC05/dsh-session-control) · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
 
 ## 安装与升级
 
-本包在 Workbench 受管目录中（`session-control`）。唯一安装源是本独立仓库 GitHub Releases：tag `session-control-v0.4.0-alpha.2`，资产 `dsh-session-control-0.4.0-alpha.2.tgz`。Workbench 更新器按 SemVer 会将该版本识别为高于旧版 `0.2.5` 的可用更新；实际替换及旧版本是否保留以目标宿主实机结果为准，替换前请备份配置。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
+本包在 Workbench 受管目录中（`session-control`）。唯一安装源是独立仓库 GitHub Releases：tag `session-control-v0.2.6`，资产 `dsh-session-control-0.2.6.tgz`。Workbench 更新器按 SemVer 会将该版本识别为高于 `0.2.5` 的可用更新；实际替换及旧版本是否保留以目标宿主实机结果为准，替换前请备份配置。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 
@@ -37,7 +37,7 @@ Loader 行 id 为 `session-control`，name 为 `dsh-session-control`：
 
 ## 兼容性与数据位置
 
-- 目标基线为 DSH 0.4.0-alpha.2（`engines.dsh: ^0.4.0-alpha.2`），需要 Node.js >=22；此前版本已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本轮对齐通过仓库构建、语法检查与单元测试，尚未在 alpha.2 桌面中实机验证。
+- 目标基线为 DSH 0.3.0-rc.5（`engines.dsh: ^0.3.0-rc.5`），需要 Node.js >=22；此前版本已在 DSH 0.3.0-rc.3、Node.js 22 上验证。本版通过仓库测试与静态检查，尚未在 rc.5 桌面环境中实机验证。
 - 回答模式路由保持 `/assist-suite/answer-mode`，响应体与错误码保持 assist-suite 语义。
 - 状态目录保持 `<DSH_HOME>/storages/assist-suite/answer-modes`；文件名为 `sha256(sessionId).json`，内容为 `{ version: 1, sessionId, mode }`。旧文件中的 `plan`/`debug` 只在读取时归一化为 `chat`/`agent`，不批量改写；显式切换时才写入规范值。
 - 工具 registry 的全局缓存键保持 `Symbol.for("dsh-assist-suite.answer-mode.registries.v1")`。
@@ -88,4 +88,4 @@ node --test "test/*.test.js"
 ## 变更与许可
 
 - [CHANGELOG.md](CHANGELOG.md) · [MIT LICENSE](LICENSE)
-- 源码与问题跟踪：[XiaoleC05/dsh-session-control](https://github.com/XiaoleC05/dsh-session-control)。发布 tag、资产名与安装方式见本文「安装与升级」。
+- 源码与问题跟踪：[XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)；发布流程见 [docs/RELEASE.md](../../docs/RELEASE.md)。
