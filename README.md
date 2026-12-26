@@ -6,7 +6,7 @@
 
 ## 安装与升级
 
-本包在 Workbench 受管目录中（`session-control`）。唯一安装源是本独立仓库 GitHub Releases：tag `session-control-v0.4.0-alpha.2`，资产 `dsh-session-control-0.4.0-alpha.2.tgz`。在 Workbench 插件管理中检查更新即可从旧版一次性升级到 0.4.0-alpha.2；不保留旧版本。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
+本包在 Workbench 受管目录中（`session-control`）。唯一安装源是本独立仓库 GitHub Releases：tag `session-control-v0.4.0-alpha.2`，资产 `dsh-session-control-0.4.0-alpha.2.tgz`。Workbench 更新器按 SemVer 会将该版本识别为高于旧版 `0.2.5` 的可用更新；实际替换及旧版本是否保留以目标宿主实机结果为准，替换前请备份配置。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 
