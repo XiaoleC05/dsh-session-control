@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-control",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "author": "XiaoleC05",
@@ -36,11 +36,11 @@
     "check": "node scripts/check-syntax.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/schemastery": "~3.21.0"
   },
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.4.0-rc.1"
   },
   "keywords": [
     "dsh-plugin",

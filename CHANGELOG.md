@@ -1,5 +1,12 @@
 # 变更日志
 
+## 0.2.7 — 2026-12-28
+
+- 对齐 DSH 0.4.0-rc.1：`engines.dsh` 由 `^0.3.0-rc.5` 改为 `^0.4.0-rc.1`（接受 `0.4.0-rc.1`、`0.4.0` 及 `0.4.x`，拒绝 `0.5.0`）；包版本按独立序列由 `0.2.6` 升至 `0.2.7`。
+- `@deepseek-ai/schemastery` 由 `~3.19.0` 升至 `~3.21.0`（对齐运行时自带版本），并由 pnpm 重新解析 `pnpm-lock.yaml`（`@deepseek-ai/cosmokit` 1.9.0 → 1.11.0，`@standard-schema/spec` 1.1.0 不变）；未新增 `pnpm-workspace.yaml`。
+- 客户端注入键按 DSH 0.4 的冒号关联服务键迁移为 `remote:agentTeams` / `remote:agentPresets`（#7，属性访问与文案保持点号），`client.js` 由构建脚本重建。
+- README 兼容基线、当前版本、安装示例（`session-control-v0.2.7` / `dsh-session-control-0.2.7.tgz`）与 engines 说明同步；manifest 测试断言版本 0.2.7、`engines.dsh` 为 `^0.4.0-rc.1`、schemastery 为 `~3.21.0`。
+
 ## 0.2.6 — 2026-12-26
 
 - 纠正误对齐 DSH 0.4.0-alpha.2 的改动：工作树恢复到 DSH 0.3.0-rc.5 基线的 rc.5 原实现，版本由误用的 0.4.0-alpha.2 回到独立包序列的 0.2.6，`engines.dsh` 改为 `^0.3.0-rc.5`；`@deepseek-ai/schemastery` 回到 `~3.19.0` 并同步 `pnpm-lock.yaml`，移除 alpha.2 新增的 `pnpm-workspace.yaml`。
