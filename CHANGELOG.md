@@ -1,5 +1,11 @@
 # 变更日志
 
+## 0.2.8 — 2026-12-29
+
+- 统一 client 三处界面的视觉与交互状态（#13，PR #14）：共享 Tooltip 改为浏览器顶层渲染（manual popover），滚动/缩放跟随定位、点击外部收回并接入 `aria-describedby`；回答模式浮动控件按原生菜单几何自适应上下展开（含 frame 顶部避让）并支持键盘焦点；features store 区分「读取/保存」失败来源；面板改用 scoped CSS 与共享 switch/radio/loading/retry 原语；`client.js` 由构建脚本重建。
+- 引入 project-template 治理基线（#15，PR #16）：新增 `repo-check` CI 门禁（Node 22 + pnpm，运行 build / syntax check / 测试）、`AGENTS.md`、PR 描述模板；README 对齐模板骨架并补充 repo-check / 状态 / 许可 / dsh 徽章；`.gitignore` 合并模板条目。
+- GitHub About 补齐 topics（`dsh-plugin`、`deepseek-harness`、`session-control`、`answer-mode`、`agent-teams`）；README 安装示例与当前版本同步 0.2.8，manifest 测试断言版本 0.2.8。
+
 ## 0.2.7 — 2026-12-28
 
 - 对齐 DSH 0.4.0-rc.1：`engines.dsh` 由 `^0.3.0-rc.5` 改为 `^0.4.0-rc.1`（接受 `0.4.0-rc.1`、`0.4.0` 及 `0.4.x`，拒绝 `0.5.0`）；包版本按独立序列由 `0.2.6` 升至 `0.2.7`。
