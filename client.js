@@ -839,9 +839,8 @@ window.__ModuleLoader__.load({
         errInvalid: '宿主拒绝了这次修改',
         errUnavailable: '设置通道暂不可用',
         featuresTitle: '功能开关',
-        featuresIntro: '只影响本插件。关闭回答模式后输入框胶囊隐藏；关闭拷问技能后 grilling 从技能目录移除。',
+        featuresIntro: '只影响本插件。关闭回答模式后输入框胶囊隐藏。',
         featureAnswerMode: '回答模式',
-        featureGrilling: '拷问技能',
         featureOn: '开启',
         featureOff: '关闭',
         featuresUnavailable: '功能开关读取失败，暂时按开启处理。',
@@ -907,9 +906,8 @@ window.__ModuleLoader__.load({
         errInvalid: 'the host refused this change',
         errUnavailable: 'the settings channel is unavailable',
         featuresTitle: 'Feature switches',
-        featuresIntro: 'These affect only this plugin. Turning answer mode off hides the composer pill; turning grilling off removes grilling from the skill catalog.',
+        featuresIntro: 'These affect only this plugin. Turning answer mode off hides the composer pill.',
         featureAnswerMode: 'Answer mode',
-        featureGrilling: 'Grilling skills',
         featureOn: 'On',
         featureOff: 'Off',
         featuresUnavailable: 'Feature switches could not load; they read as on for now.',
@@ -1385,7 +1383,6 @@ window.__ModuleLoader__.load({
 
       const featureEntries = [
         { id: 'answerMode', label: t('featureAnswerMode') },
-        { id: 'grilling', label: t('featureGrilling') },
       ]
 
       const sessionChip = h('span', { style: S.sessionChip },

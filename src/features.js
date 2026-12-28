@@ -1,4 +1,4 @@
-// 会话控制的两个功能开关。默认开启；Config 的 features.answerMode / features.grilling
+// 会话控制的功能开关。默认开启；Config 的 features.answerMode
 // 决定初始值，面板里的开关只在本次运行内翻转并尽量写回 loader 行。
 import { createModuleLogger, safeGet } from './kit.js'
 import { guard, guardMessage, readJsonBody, sendError, sendJson } from './web.js'
@@ -7,19 +7,13 @@ export const FEATURES_PATH = '/session-control/features'
 
 const MAX_BODY_BYTES = 4 * 1024
 
-/** 两个开关，顺序即页面顺序。文案沿用 assist-suite 的同一组描述。 */
+/** 开关，顺序即页面顺序。文案沿用 assist-suite 的同一组描述。 */
 export const FEATURES = Object.freeze([
   {
     id: 'answerMode', group: 'mode',
     zh: '回答模式', en: 'Answer mode',
     zhDesc: '输入框的模式胶囊：讨论、执行，以及只读工具限制。',
     enDesc: 'Composer mode pill: Discuss, Execute, with read-only tool enforcement.',
-  },
-  {
-    id: 'grilling', group: 'skills',
-    zh: '拷问技能', en: 'Grilling skills',
-    zhDesc: '运行时技能 grilling：按轮次把方案问清楚。',
-    enDesc: 'Runtime skill "grilling": walk a design tree in rounds.',
   },
 ])
 
@@ -38,7 +32,7 @@ function asBoolean(value, fallback) {
 /**
  * Build the gate. Unknown ids are ignored so the old assist features section
  * (which carries more keys) stays accepted as-is.
- * @param {unknown} [raw] - config.features: `{ answerMode?: boolean, grilling?: boolean }`
+ * @param {unknown} [raw] - config.features: `{ answerMode?: boolean }`
  * @returns {((id: string) => boolean) & Record<string, Function>}
  */
 export function createFeatureGate(raw) {
