@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
     const PATH = '/session-control/features'
     const SHARED_KEY = '__SESSION_CONTROL_FEATURES__'
 
-    const EMPTY = Object.freeze({ status: 'idle', error: '', features: [], catalog: [], persisted: true, pending: {} })
+    const EMPTY = Object.freeze({ status: 'idle', error: '', errorOperation: '', features: [], catalog: [], persisted: true, pending: {} })
 
     function createFeatureStore(fetchImpl) {
       const request = typeof fetchImpl === 'function' ? fetchImpl : (...args) => fetch(...args)
@@ -32,13 +32,10 @@ window.__ModuleLoader__.load({
         let payload = null
         try { payload = await response.json() } catch { payload = null }
         if (!response.ok || payload === null || payload.ok !== true) {
-          const message = payload !== null && payload.error !== null && typeof payload.error === 'object' && typeof payload.error.message === 'string'
-            ? payload.error.message
-            : '功能开关保存失败（HTTP ' + response.status + '）'
-          const error = new Error(message)
-          error.code = payload !== null && payload.error !== null && typeof payload.error === 'object' && typeof payload.error.code === 'string'
-            ? payload.error.code
-            : 'HTTP_' + response.status
+          const message = payload?.error?.message
+          const operation = method === 'GET' ? '读取' : '保存'
+          const error = new Error(typeof message === 'string' && message ? message : '功能开关' + operation + '失败（HTTP ' + response.status + '）')
+          error.code = payload?.error?.code ?? 'HTTP_' + response.status
           throw error
         }
         return payload.data
@@ -49,6 +46,7 @@ window.__ModuleLoader__.load({
         return {
           status: 'ready',
           error: '',
+          errorOperation: '',
           features: Array.isArray(source.features) ? source.features : [],
           catalog: Array.isArray(source.catalog) ? source.catalog : [],
           persisted: source.persisted !== false,
@@ -58,12 +56,12 @@ window.__ModuleLoader__.load({
       async function load(force) {
         if (!force && (state.status === 'ready' || state.status === 'loading')) return
         if (loading !== null) return loading
-        set({ status: 'loading', error: '' })
+        set({ status: 'loading', error: '', errorOperation: '' })
         loading = (async () => {
           try {
             set(apply(await call('GET')))
           } catch (error) {
-            set({ status: 'error', error: error instanceof Error ? error.message : String(error) })
+            set({ status: 'error', errorOperation: 'load', error: error instanceof Error ? error.message : String(error) })
           } finally {
             loading = null
           }
@@ -86,11 +84,12 @@ window.__ModuleLoader__.load({
       async function toggle(id, enabled) {
         const next = enabled === true
         const previous = state.features
-        if (isLocked(id)) return { ok: false, error: '该功能已在 profile 配置中关闭。' }
+        if (isLocked(id)) return { ok: false, error: '该功能已在 profile 配置中关闭' }
         set({
           features: previous.map((entry) => (entry !== null && typeof entry === 'object' && entry.id === id ? { ...entry, enabled: next } : entry)),
           pending: { ...state.pending, [id]: true },
           error: '',
+          errorOperation: '',
         })
         try {
           const data = await call('POST', { id, enabled: next })
@@ -101,7 +100,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           const pending = { ...state.pending }
           delete pending[id]
-          set({ features: previous, pending, error: error instanceof Error ? error.message : String(error) })
+          set({ features: previous, pending, errorOperation: 'save', error: error instanceof Error ? error.message : String(error) })
           return { ok: false, error: error instanceof Error ? error.message : String(error) }
         }
       }
@@ -129,7 +128,7 @@ window.__ModuleLoader__.load({
         refresh: () => Promise.resolve(),
         isEnabled: () => true,
         isLocked: () => false,
-        toggle: async () => ({ ok: false, error: '功能开关不可用。' }),
+        toggle: async () => ({ ok: false, error: '功能开关不可用' }),
       }
     }
 

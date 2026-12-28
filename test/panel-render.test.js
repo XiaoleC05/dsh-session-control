@@ -198,12 +198,8 @@ test('disabled mode radios use default cursor while enabled radios stay clickabl
     const radios = modeRadios(tree)
     assert.equal(radios.length, 2)
     assert.ok(radios.every(node => node.props.disabled === disabled))
-    if (disabled) {
-      assert.ok(radios.every(node => node.props.style?.cursor === 'default'))
-      assert.ok(radios.every(node => node.props.style?.cursor !== 'not-allowed'))
-    } else {
-      assert.ok(radios.every(node => node.props.style?.cursor === 'pointer'))
-    }
+    assert.ok(radios.every(node => node.props.className === 'sc-option' && node.props.style === undefined))
+    assert.ok(radios.every(node => node.props['aria-disabled'] === (disabled || undefined)))
   }
 
   assertCursors(render(props, true), false)
@@ -221,6 +217,7 @@ test('disabled mode radios use default cursor while enabled radios stay clickabl
   const optionRule = css.match(/\.sc-option:disabled\{[^}]*\}/)
   assert.ok(optionRule)
   assert.match(optionRule[0], /cursor:default/)
+  assert.match(css, /\.sc-btn,\.sc-option,[^{]+\{[^}]*cursor:pointer/)
   assert.equal(optionRule[0].includes('not-allowed'), false)
   const otherRule = css.match(/\.sc-btn:disabled,\.sc-switch:disabled\{[^}]*\}/)
   assert.ok(otherRule)
@@ -395,4 +392,67 @@ test('team choices wait while the lock projection is unknown and unlock only aft
   assert.ok(teamRadios.every(node => node.props.disabled === true), 'an explicit selection keeps both team options locked')
   assert.match(textOf(tree), /已锁定引擎与模型/)
   assert.deepEqual(f.teamCalls, [['s1', false]])
+})
+
+test('the four navigation entries render distinct views and mark the current view', async () => {
+  const f = fixture()
+  await f.defaults.ensureLoaded()
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, t, useSessions: select => select(f.list) }
+  for (const [view, label, sectionCount] of [
+    ['overview', '概览', 5], ['answer-mode', '回答模式', 2], ['team', '协作方式', 2], ['defaults', '新会话默认', 2],
+  ]) {
+    const nav = findAll(render(props, true), node => node.type === 'nav')[0]
+    findButton(nav, label).props.onClick()
+    const tree = render(props)
+    const selected = findAll(tree, node => node.props?.['aria-current'] === 'page')
+    assert.equal(selected.length, 1)
+    assert.equal(textOf(selected[0]).trim(), label)
+    assert.equal(findAll(tree, node => node.type === 'section').length, sectionCount)
+    assert.ok(findAll(tree, node => node.props?.id === 'sc-section-' + view).length)
+  }
+})
+
+test('radio keyboard navigation chooses and focuses the next option with a single tab stop', async () => {
+  const f = fixture()
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults: f.defaults, t, useSessions: select => select(f.list) }
+  f.navigation.show('answer-mode')
+  const tree = render(props, true)
+  const group = findAll(tree, node => node.props?.role === 'radiogroup')[0]
+  const radios = findAll(tree, node => node.props?.role === 'radio')
+  assert.deepEqual(radios.map(node => node.props.tabIndex), [-1, 0])
+  let focused = false
+  let prevented = false
+  const chat = { focus() { focused = true }, getAttribute: () => 'false', click: radios[0].props.onClick }
+  const agent = { getAttribute: () => 'true' }
+  group.props.onKeyDown({ key: 'ArrowRight', target: agent, currentTarget: { querySelectorAll: () => [chat, agent] }, preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  assert.equal(focused, true)
+  assert.deepEqual(f.selected, ['chat'])
+})
+
+test('loading uses skeletons and a defaults refresh failure retains the previously visible data', async () => {
+  const f = fixture()
+  f.setModeState({ status: 'loading', mode: null })
+  let fail = false
+  const defaults = createDefaultsStore({ rpc: { async call() { return fail
+    ? { ok: false, error: { message: '暂时不可用' } }
+    : { ok: true, value: { engines: [], revision: 1, sessionDefaults: { selection: { provider: 'test-engine', model: 'saved-model' } } } }
+  } } })
+  const props = { api: f.api, store: f.store, navigation: f.navigation, defaults, t, useSessions: select => select(f.list) }
+  let tree = render(props, true)
+  assert.equal(findAll(tree, node => node.props?.className === 'sc-skeleton').length, 2)
+  assert.ok(findAll(tree, node => node.props?.className === 'sc-spinner').length)
+  await defaults.refresh()
+  fail = true
+  await defaults.refresh()
+  f.navigation.show('defaults')
+  tree = render(props)
+  assert.match(textOf(tree), /test-engine\/saved-model/)
+  assert.equal(findAll(tree, node => node.props?.role === 'switch' && !node.props['data-feature'])[0].props.disabled, true)
+  assert.match(textOf(findAll(tree, node => node.props?.role === 'alert')[0]), /暂时不可用/)
+  fail = false
+  findButton(tree, '重试').props.onClick()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(defaults.getSnapshot().status, 'ready')
 })
