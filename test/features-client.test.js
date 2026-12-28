@@ -16,11 +16,9 @@ const { createFeatureStore, featureStore, SHARED_KEY, PATH } = plugin.__test
 const SNAPSHOT = {
   features: [
     { id: 'answerMode', group: 'mode', enabled: true, locked: false },
-    { id: 'grilling', group: 'skills', enabled: true, locked: false },
   ],
   catalog: [
     { id: 'answerMode', group: 'mode', zh: '回答模式', en: 'Answer mode' },
-    { id: 'grilling', group: 'skills', zh: '拷问技能', en: 'Grilling skills' },
   ],
   persisted: true,
 }
@@ -64,23 +62,23 @@ test('a failed flip restores the previous value and drops the marker', async () 
   const fetchStub = fakeFetch([okBody(), { status: 500, payload: { ok: false, error: { code: 'HTTP_500', message: '写入配置失败' } } }])
   const store = createFeatureStore(fetchStub.run)
   await store.refresh()
-  const result = await store.toggle('grilling', false)
+  const result = await store.toggle('answerMode', false)
   assert.equal(result.ok, false)
   assert.equal(result.error, '写入配置失败')
-  assert.equal(store.isEnabled('grilling'), true)
+  assert.equal(store.isEnabled('answerMode'), true)
   assert.deepEqual(store.getSnapshot().pending, {})
 })
 
 test('a locked feature is refused before any request and an unreadable read leaves switches on', async () => {
-  const locked = { ...SNAPSHOT, features: [{ id: 'grilling', enabled: true, locked: true }] }
+  const locked = { ...SNAPSHOT, features: [{ id: 'answerMode', enabled: true, locked: true }] }
   const fetchStub = fakeFetch([{ payload: { ok: true, data: locked } }])
   const store = createFeatureStore(fetchStub.run)
   await store.refresh()
-  const refused = await store.toggle('grilling', false)
+  const refused = await store.toggle('answerMode', false)
   assert.equal(refused.ok, false)
   assert.equal(fetchStub.calls.length, 1)
   const offline = createFeatureStore(fakeFetch([new Error('offline')]).run)
   await offline.refresh()
   assert.equal(offline.getSnapshot().status, 'error')
-  assert.equal(offline.isEnabled('grilling'), true)
+  assert.equal(offline.isEnabled('answerMode'), true)
 })

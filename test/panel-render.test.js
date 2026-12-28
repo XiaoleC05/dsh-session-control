@@ -108,7 +108,7 @@ test('the main panel shows the three blocks, current session, preset, mode and t
   await f.defaults.ensureLoaded()
   const featureState = {
     status: 'ready', error: '', pending: {},
-    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+    features: [{ id: 'answerMode', enabled: true }], catalog: [],
   }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {},
@@ -145,7 +145,7 @@ test('mode choices disable while the session runs, and a child or missing team A
   await f.defaults.ensureLoaded()
   const featureState = {
     status: 'ready', error: '', pending: {},
-    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+    features: [{ id: 'answerMode', enabled: true }], catalog: [],
   }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
@@ -184,7 +184,7 @@ test('disabled mode radios use default cursor while enabled radios stay clickabl
   await f.defaults.ensureLoaded()
   const featureState = {
     status: 'ready', error: '', pending: {},
-    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+    features: [{ id: 'answerMode', enabled: true }], catalog: [],
   }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
@@ -231,7 +231,7 @@ test('team, panel opening, defaults saving and feature switches call the real cl
   await f.defaults.ensureLoaded()
   const featureState = {
     status: 'ready', error: '', pending: {},
-    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+    features: [{ id: 'answerMode', enabled: true }], catalog: [],
   }
   const featureCalls = []
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
@@ -265,10 +265,10 @@ test('team, panel opening, defaults saving and feature switches call the real cl
   const afterSave = render(props)
   assert.match(textOf(afterSave), /新会话默认已保存/)
 
-  const grilling = findButton(tree, '拷问技能')
-  grilling.props.onClick()
+  const answerModeSwitch = findAll(tree, node => node.props?.role === 'switch' && node.props['data-feature'] === 'answerMode')[0]
+  answerModeSwitch.props.onClick()
   await Promise.resolve()
-  assert.deepEqual(featureCalls, [['grilling', false]])
+  assert.deepEqual(featureCalls, [['answerMode', false]])
 })
 
 test('no current session renders the empty-state copy without enabling actions', async () => {
@@ -292,7 +292,7 @@ test('the panel force-loads answer mode when running or feature state changes an
   const f = fixture()
   const featureState = {
     status: 'ready', error: '', pending: {},
-    features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+    features: [{ id: 'answerMode', enabled: true }], catalog: [],
   }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {},
@@ -318,13 +318,13 @@ test('the panel force-loads answer mode when running or feature state changes an
   f.list.byId.s1.running = true
   rendered = renderCollect(props)
   assert.equal(findModeEffect(rendered.effects).deps[2], true, 'running is an effect dependency')
-  featureState.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
+  featureState.features = [{ id: 'answerMode', enabled: false }]
   rendered = renderCollect(props)
   assert.equal(findModeEffect(rendered.effects).deps[3], false, 'featureOn is an effect dependency')
 })
 
 test('a locked session disables team changes with a reason, while a side conversation remains switchable', async () => {
-  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }], catalog: [] }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
     toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),
@@ -353,7 +353,7 @@ test('a locked session disables team changes with a reason, while a side convers
 })
 
 test('team choices wait while the lock projection is unknown and unlock only after an explicit unlocked value', async () => {
-  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [] }
+  const featureState = { status: 'ready', error: '', pending: {}, features: [{ id: 'answerMode', enabled: true }], catalog: [] }
   globalThis.window.__SESSION_CONTROL_FEATURES__ = {
     getSnapshot: () => featureState, subscribe: () => () => {}, isEnabled: () => true, isLocked: () => false,
     toggle: async () => ({ ok: true }), ensureLoaded: () => Promise.resolve(), refresh: () => Promise.resolve(),

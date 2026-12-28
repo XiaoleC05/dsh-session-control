@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 const events = new EventTarget()
 const features = {
   status: 'ready', error: '', pending: {},
-  features: [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }], catalog: [],
+  features: [{ id: 'answerMode', enabled: true }], catalog: [],
 }
 const featureStoreStub = {
   getSnapshot: () => features,
@@ -209,11 +209,11 @@ test('the Workbench summary registers flat primitives and reflects mode, team an
   assert.equal(second.answerModeCurrent, 'chat')
   assert.match(second.headline, /回答模式 讨论/)
 
-  features.features = [{ id: 'answerMode', enabled: false }, { id: 'grilling', enabled: true }]
+  features.features = [{ id: 'answerMode', enabled: false }]
   const disabled = entry.read()
   assert.equal(disabled.answerModeAvailable, false)
 
-  features.features = [{ id: 'answerMode', enabled: true }, { id: 'grilling', enabled: true }]
+  features.features = [{ id: 'answerMode', enabled: true }]
 })
 
 test('bundle source and feature store never read or write the old assist-suite window key', () => {

@@ -41,13 +41,13 @@ test('manifest declares the bundle patch, web client, exports, files and scripts
   assert.match(pkg.scripts.build, /build-client/)
 })
 
-test('the loader row uses id=session-control, name=dsh-session-control and defaults both feature switches on', () => {
+test('the loader row uses id=session-control, name=dsh-session-control and defaults the feature switch on', () => {
   const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
   assert.match(patch, /id:\s*session-control/)
   assert.match(patch, /name:\s*['"]dsh-session-control['"]/)
   assert.match(patch, /features:/)
   assert.match(patch, /answerMode:\s*true/)
-  assert.match(patch, /grilling:\s*true/)
+  assert.doesNotMatch(patch, /grilling/)
   assert.match(patch, /answerMode:\s*\{\}/)
 })
 
