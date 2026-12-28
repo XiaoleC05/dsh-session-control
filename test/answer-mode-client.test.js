@@ -183,7 +183,11 @@ test('the component opens the two mode choices and notices busy instead of disab
   assert.equal(options.length, 2)
   assert.deepEqual(options.map(option => option.props['aria-checked']), [false, true])
   assert.equal(options.every(option => option.props.title === undefined), true)
-  assert.deepEqual(menu.children[0].map(option => option.props.label), ['只读，不改文件', '可使用全部工具'])
+  assert.deepEqual(options.map(option => find(option, node => node.props.className === 'am-description').children[0]), ['只读，不改文件', '可使用全部工具'])
+  assert.deepEqual(options.map(option => option.props['aria-label']), ['讨论', '执行'])
+  assert.ok(options.every(option => option.props['aria-describedby']))
+  assert.equal(trigger.props['aria-expanded'], false)
+  assert.equal(find(tree, node => node.props['aria-haspopup'] === 'menu').props['aria-controls'], menu.props.id)
   menu.props.onKeyDown({ key: 'Escape', preventDefault() {} })
   tree = render(props)
   assert.equal(find(tree, node => node.props.role === 'menu'), null)
@@ -194,7 +198,7 @@ test('the component opens the two mode choices and notices busy instead of disab
   busyTrigger.props.onClick()
   tree = render({ ...props, useSession: select => select({ running: true }) })
   assert.equal(find(tree, node => node.props.role === 'menu'), null, 'a busy click does not open the menu')
-  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], '正在回答，暂时不能切换模式。')
+  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], '正在回答，暂时不能切换模式')
   assert.equal(find(tree, node => node.props['aria-haspopup'] === 'menu').props['aria-expanded'], false)
   tree = render({ ...props, useInput: select => select({ phase: 'sending' }) }, true)
   assert.equal(find(tree, node => node.props['aria-haspopup'] === 'menu').props.disabled, false)
@@ -272,7 +276,7 @@ test('switchable mode keeps pointer cursor; busy and refused states stay clickab
   let trigger = find(tree, node => node.props['aria-haspopup'] === 'menu')
   let wrap = findWrap(tree)
   assert.ok(wrap)
-  assert.equal(wrap.children[0], trigger, 'the hoverable wrapper wraps the trigger button')
+  assert.equal(find(wrap, node => node.type === 'button'), trigger, 'the trigger stays inside its hoverable wrapper')
   assert.equal(trigger.props.disabled, false)
   assert.equal(trigger.props['aria-disabled'], undefined)
   assert.equal(wrap.props.title, undefined)
@@ -301,12 +305,12 @@ test('switchable mode keeps pointer cursor; busy and refused states stay clickab
   assert.equal(trigger.props['aria-disabled'], true)
   assert.equal(wrap.props.title, undefined)
   assert.equal(trigger.props.title, undefined)
-  assert.equal(findTooltip(tree).props.label, '正在回答，暂时不能切换模式。')
+  assert.equal(findTooltip(tree).props.label, '正在回答，暂时不能切换模式')
   assert.equal(wrap.props.className.includes('is-disabled'), false)
   trigger.props.onClick()
   tree = render({ ...props, useSession: select => select({ running: true }) })
   assert.equal(find(tree, node => node.props.role === 'menu'), null)
-  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], '正在回答，暂时不能切换模式。')
+  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], '正在回答，暂时不能切换模式')
 
   // A host-side refusal is explained on click instead of rendering a grey, dead trigger.
   const reason = '请等待本轮及子任务完成或停止回答后再切换模式。'
@@ -319,36 +323,44 @@ test('switchable mode keeps pointer cursor; busy and refused states stay clickab
   assert.equal(trigger.props['aria-disabled'], true)
   assert.equal(wrap.props.title, undefined)
   assert.equal(trigger.props.title, undefined)
-  assert.equal(findTooltip(tree).props.label, reason)
+  assert.equal(findTooltip(tree).props.label, reason.replace(/。$/u, ''))
   assert.equal(wrap.props.className.includes('is-disabled'), false)
   trigger.props.onClick()
   tree = render({ store: blocked, sessionId: 'b', useSession: select => select({ running: false }), useInput: select => select({ phase: 'plain' }) })
   assert.equal(find(tree, node => node.props.role === 'menu'), null)
-  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], reason)
+  assert.equal(find(tree, node => node.props?.className === 'am-notice').children[0], reason.replace(/。$/u, ''))
 })
 
-test('the mode menu follows native DSH Menu surface and row measurements', () => {
+test('mode overlays share fixed geometry, host material, and visible keyboard focus', () => {
   const css = plugin.__test.CSS
-  const menuRule = css.match(/\.am-menu\{[^}]*\}/)?.[0] ?? ''
-  assert.ok(menuRule.includes('padding:4px'))
-  assert.ok(menuRule.includes('border:0'))
-  assert.ok(menuRule.includes('border-radius:var(--dsw-radius-lg)'))
-  assert.ok(menuRule.includes('box-shadow:var(--dsw-elevation-prominent)'))
-  assert.ok(menuRule.includes('bottom:calc(100% + 4px)'))
-  assert.ok(css.includes(".am-menu::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--dsw-menu-surface-fill);backdrop-filter:var(--dsw-menu-backdrop-filter);pointer-events:none}"))
-  const optionRule = css.match(/\.am-option\{[^}]*\}/)?.[0] ?? ''
-  assert.ok(optionRule.includes('gap:6px'))
-  assert.ok(optionRule.includes('min-height:34px'))
-  assert.ok(optionRule.includes('padding:6px 8px'))
-  assert.ok(optionRule.includes('border-radius:var(--dsw-radius-md)'))
-  assert.ok(optionRule.includes('font-size:13px'))
-  assert.ok(optionRule.includes('line-height:20px'))
-  const descriptionRule = css.match(/\.am-description\{[^}]*\}/)?.[0] ?? ''
-  assert.ok(descriptionRule.includes('font-size:12px'))
-  assert.ok(descriptionRule.includes('line-height:16px'))
-  assert.ok(descriptionRule.includes('color:var(--dsw-alias-label-caption)'))
-  assert.equal(css.includes('width:264px'), false, 'the old fixed menu width is gone')
-  assert.equal(css.includes('.am-option[aria-checked=true]'), false, 'native menus mark the selection only with a check')
+  assert.match(css, /\.am-menu,\.am-error,\.am-notice\{[^}]*position:fixed[^}]*overflow:auto/)
+  assert.match(css, /\.am-menu,\.am-error\{[^}]*--dsw-menu-surface-fill[^}]*--dsw-menu-backdrop-filter[^}]*--dsw-elevation-prominent/)
+  assert.match(css, /\.am-menu\{padding:4px\}/)
+  assert.match(css, /\.am-option\{[^}]*min-height:36px[^}]*--dsw-radius-md/)
+  assert.match(css, /\.am-description\{color:var\(--dsw-alias-label-secondary\)/)
+  assert.match(css, /\.am-option:focus-visible[^}]*outline:2px/)
+})
+
+test('a composer read error keeps the last mode and provides a dismissible retry', async () => {
+  let failed = false
+  const store = createStore(async () => failed ? ({ ok: false, status: 503, json: async () => ({ ok: false, error: { message: '读取失败。' } }) }) : success('chat'))
+  const props = { store, sessionId: 'session' }
+  const session = store.forSession(props.sessionId)
+  await session.load()
+  failed = true
+  await session.load()
+  let tree = render(props, true)
+  let trigger = find(tree, node => node.props.className === 'am-trigger')
+  assert.equal(trigger.props['aria-label'], '回答模式：讨论')
+  assert.equal(trigger.props['aria-expanded'], true)
+  assert.equal(find(tree, node => node.props.role === 'alert').children[0], '读取失败')
+  trigger.props.onClick()
+  tree = render(props)
+  assert.equal(find(tree, node => node.props.role === 'alert'), null)
+  trigger = find(tree, node => node.props.className === 'am-trigger')
+  assert.equal(trigger.props['aria-expanded'], false)
+  trigger.props.onClick()
+  assert.ok(find(render(props), node => node.props.className === 'am-retry'))
 })
 
 test('finishing an answer refreshes immediately and idle polling runs faster than three seconds', async () => {

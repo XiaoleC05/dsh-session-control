@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const tooltip = shared.tooltip ?? null
     const Tooltip = tooltip ? tooltip.Tooltip : null
+    const CheckGlyph = shared.CheckGlyph
     const NS = 'session-control'
     const PANEL_ID = 'session-control'
     const RD_PANEL_ID = 'rd-hub'
@@ -25,6 +26,9 @@ window.__ModuleLoader__.load({
     const STRINGS = {
       zh: {
         panelName: '会话控制',
+        overview: '概览',
+        featuresLoading: '正在读取功能开关',
+        featureLocked: '该功能已在 profile 配置中关闭',
         title: '会话控制',
         subtitle: '一个地方查看工作预设、回答模式、协作方式和新会话默认。',
         sessionLabel: '当前会话',
@@ -88,10 +92,14 @@ window.__ModuleLoader__.load({
         featureOn: '开启',
         featureOff: '关闭',
         featuresUnavailable: '功能开关读取失败，暂时按开启处理。',
+        featuresRefreshFailed: '无法刷新功能开关，仍显示上次读取的状态',
         footerNote: '回答模式沿用 /assist-suite/answer-mode 与 storages/assist-suite/answer-modes；旧 assist-suite 的其它能力不受影响。',
       },
       en: {
         panelName: 'Session control',
+        overview: 'Overview',
+        featuresLoading: 'Loading feature switches',
+        featureLocked: 'This feature is disabled in the profile configuration.',
         title: 'Session control',
         subtitle: 'Work presets, answer mode, collaboration and new-session defaults in one place.',
         sessionLabel: 'Current session',
@@ -155,6 +163,7 @@ window.__ModuleLoader__.load({
         featureOn: 'On',
         featureOff: 'Off',
         featuresUnavailable: 'Feature switches could not load; they read as on for now.',
+        featuresRefreshFailed: 'Could not refresh feature switches. Showing the last loaded state.',
         footerNote: 'Answer mode keeps /assist-suite/answer-mode and storages/assist-suite/answer-modes; other assist-suite features are untouched.',
       },
     }
@@ -179,7 +188,8 @@ window.__ModuleLoader__.load({
       subscribe: () => () => {},
       isEnabled: () => true,
       isLocked: () => false,
-      toggle: async () => ({ ok: false, error: '功能开关不可用。' }),
+      toggle: async () => ({ ok: false, error: '功能开关不可用' }),
+      refresh: async () => {},
     })
     function featureStore() {
       const store = typeof window !== 'undefined' ? window[FEATURE_STORE_KEY] : undefined
@@ -368,10 +378,10 @@ window.__ModuleLoader__.load({
             const raw = await rpc('load', null)
             if (current !== generation) return
             const doc = normalizeHarnessDoc(raw)
-            if (!doc) { publish({ status: 'invalid', doc: null, error: 'unexpected Harness document shape', errorCode: 'invalid' }); return }
+            if (!doc) { publish({ status: 'invalid', error: 'unexpected Harness document shape', errorCode: 'invalid' }); return }
             publish({ status: 'ready', doc, error: '', errorCode: '' })
           } catch (error) {
-            if (current === generation) publish({ status: 'unavailable', doc: null, error: messageOf(error), errorCode: error?.code || '' })
+            if (current === generation) publish({ status: 'unavailable', error: messageOf(error), errorCode: error?.code || '' })
           } finally {
             if (current === generation) loading = null
           }
@@ -406,79 +416,148 @@ window.__ModuleLoader__.load({
       }
     }
 
-    // ----- styles -----
-    const S = {
-      page: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: 'calc(var(--dsh-frame-top-clearance, 0px) + 26px) 28px 36px', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)' },
-      wrap: { maxWidth: 980, margin: '0 auto' },
-      header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 16 },
-      h1: { margin: 0, fontSize: 24, lineHeight: '32px', fontWeight: 650, letterSpacing: '-0.01em' },
-      sub: { margin: '6px 0 0', color: 'var(--dsw-alias-label-secondary)', fontSize: 13, lineHeight: '20px', maxWidth: 620 },
-      sessionChip: { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 11px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-secondary)', fontSize: 12, lineHeight: '18px', maxWidth: '100%' },
-      sessionValue: { color: 'var(--dsw-alias-label-primary)', fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 },
-      grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14, alignItems: 'start' },
-      card: { display: 'flex', flexDirection: 'column', gap: 11, padding: 18, borderRadius: 14, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', minWidth: 0 },
-      subCard: { display: 'flex', flexDirection: 'column', gap: 8, padding: 13, borderRadius: 11, border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-1)', marginTop: 4 },
-      h2: { margin: 0, fontSize: 17, lineHeight: '24px', fontWeight: 650 },
-      h3: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 650 },
-      text: { margin: 0, fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' },
-      note: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' },
-      row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-      options: { display: 'flex', flexDirection: 'column', gap: 6 },
-      option: { display: 'flex', alignItems: 'flex-start', gap: 9, width: '100%', boxSizing: 'border-box', padding: '9px 10px', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10, background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', textAlign: 'left', cursor: 'pointer' },
-      optionSelected: { borderColor: 'var(--dsw-alias-state-business-primary)', background: 'var(--dsw-alias-state-business-tertiary)' },
-      optionBody: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 },
-      optionLabel: { fontSize: 13, lineHeight: '18px', fontWeight: 600 },
-      optionDesc: { fontSize: 11.5, lineHeight: '17px', color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
-      check: { width: 16, flex: '0 0 auto', fontSize: 13, lineHeight: '18px', color: 'var(--dsw-alias-state-business-primary)' },
-      badge: { display: 'inline-flex', alignItems: 'center', padding: '3px 8px', borderRadius: 999, fontSize: 12, lineHeight: '16px', fontWeight: 550, border: '1px solid transparent', color: 'var(--dsw-alias-state-business-primary)', background: 'var(--dsw-alias-state-business-tertiary)' },
-      badgeMuted: { display: 'inline-flex', alignItems: 'center', padding: '3px 8px', borderRadius: 999, fontSize: 12, lineHeight: '16px', fontWeight: 550, border: '1px solid transparent', color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-bg-layer-1)' },
-      actions: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 },
-      btn: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '6px 11px', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', fontSize: 12.5, lineHeight: '18px', fontFamily: 'inherit' },
-      btnPrimary: { border: '1px solid var(--dsw-alias-state-business-primary)', borderRadius: 8, padding: '6px 11px', background: 'var(--dsw-alias-state-business-primary)', color: 'var(--dsw-alias-label-on-color)', cursor: 'pointer', fontSize: 12.5, lineHeight: '18px', fontWeight: 600, fontFamily: 'inherit' },
-      linkBtn: { border: 0, padding: 0, background: 'transparent', color: 'var(--dsw-alias-state-business-primary)', cursor: 'pointer', font: 'inherit', fontSize: 12, lineHeight: '18px' },
-      error: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-state-error-primary)', overflowWrap: 'anywhere' },
-      ok: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-state-success-primary)', overflowWrap: 'anywhere' },
-      hint: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
-      meta: { display: 'flex', flexDirection: 'column', gap: 5, margin: 0, padding: 0, listStyle: 'none', fontSize: 12.5, lineHeight: '18px' },
-      metaRow: { display: 'flex', justifyContent: 'space-between', gap: 10 },
-      metaKey: { color: 'var(--dsw-alias-label-tertiary)', flex: '0 0 auto' },
-      metaVal: { color: 'var(--dsw-alias-label-primary)', textAlign: 'right', overflowWrap: 'anywhere' },
-      features: { marginTop: 14, padding: 15, borderRadius: 13, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', flexDirection: 'column', gap: 10 },
-      featureRow: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-      switch: { display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-card-fill)', color: 'var(--dsw-alias-label-primary)', cursor: 'pointer', font: 'inherit', fontSize: 12.5, lineHeight: '18px' },
-      switchOn: { borderColor: 'var(--dsw-alias-state-business-primary)', background: 'var(--dsw-alias-state-business-tertiary)', color: 'var(--dsw-alias-state-business-primary)' },
-      switchState: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11.5 },
-      footer: { margin: '16px 0 0', fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' },
-    }
-
-    const CSS = [
-      '.sc-btn:hover:not(:disabled){filter:brightness(0.97)}',
-      '.sc-option:hover:not(:disabled){border-color:var(--dsw-alias-border-l3)}',
-      '.sc-btn:focus-visible,.sc-option:focus-visible,.sc-switch:focus-visible,.sc-link:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}',
-      '.sc-option:disabled{opacity:0.55;cursor:default}',
-      '.sc-btn:disabled,.sc-switch:disabled{opacity:0.55;cursor:not-allowed}',
-      '.sc-section:focus{outline:none}',
-      '@media (prefers-reduced-motion:reduce){.sc-section{scroll-behavior:auto}}',
-    ].join('\n')
+    const CSS = `
+.sc-page {
+  --sc-xs:4px; --sc-sm:8px; --sc-md:12px; --sc-lg:16px; --sc-xl:24px;
+  --sc-primary:var(--dsw-alias-label-primary);
+  --sc-secondary:var(--dsw-alias-label-secondary);
+  --sc-focus:var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));
+  container-type:inline-size; box-sizing:border-box; height:100%; overflow:auto;
+  padding:calc(var(--dsh-frame-top-clearance,0px) + var(--sc-xl)) clamp(12px,3vw,28px) var(--sc-xl);
+  background:var(--dsw-alias-bg-base); color:var(--sc-primary); font-family:var(--dsw-font-family);font-size:13px; line-height:20px;
+  overflow-wrap:anywhere;
+}
+.sc-wrap{max-width:936px;margin-inline:auto;display:grid;gap:var(--sc-lg)}
+.sc-header,.sc-section-heading,.sc-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sc-sm) var(--sc-lg)}
+.sc-header{align-items:flex-start}
+.sc-header-copy,.sc-option-copy,.sc-switch-label{min-width:0}
+.sc-header-copy{display:grid;gap:var(--sc-xs)}
+.sc-page h1,.sc-page h2,.sc-page p,.sc-page dl,.sc-page dd{margin:0}
+.sc-page h1{font-size:20px;line-height:28px;font-weight:500}
+.sc-page h2{font-size:16px;line-height:24px;font-weight:500}
+.sc-text,.sc-note,.sc-meta dt,.sc-option-desc,.sc-switch-state{color:var(--sc-secondary)}
+.sc-session{display:flex;gap:var(--sc-xs) var(--sc-sm);align-items:baseline;flex-wrap:wrap;max-width:100%;padding:var(--sc-xs) var(--sc-sm);color:var(--sc-secondary);background:var(--dsw-alias-card-fill);border-radius:var(--dsw-radius-sm)}
+.sc-session-value{color:var(--sc-primary);min-width:0;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-nav{display:flex;flex-wrap:wrap;gap:var(--sc-xs);padding-bottom:var(--sc-sm);border-bottom:0.5px solid var(--dsw-alias-border-l2)}
+.sc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sc-lg);align-items:start}
+.sc-detail,.sc-wrap[data-view]:not([data-view="overview"]) .sc-features{max-width:44rem}
+.sc-card{display:grid;gap:var(--sc-md);min-width:0;padding:var(--sc-lg);border:0;border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill);--dsw-elevation-stroke-color:var(--dsw-alias-settings-card-stroke);box-shadow:var(--dsw-elevation-panel)}
+.sc-card-intro{display:grid;gap:var(--sc-xs)}
+.sc-value{font-weight:500}
+.sc-value-secondary{color:var(--sc-secondary);font-weight:400}
+.sc-actions{display:flex;align-items:center;gap:var(--sc-sm);flex-wrap:wrap}
+.sc-btn,.sc-option,.sc-switch,.sc-nav-item{box-sizing:border-box;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.sc-btn,.sc-nav-item{border:0.5px solid transparent;min-height:28px;padding:var(--sc-xs) var(--sc-sm);border-radius:var(--dsw-radius-sm);background:transparent}
+.sc-btn{justify-self:start;border-color:var(--dsw-alias-border-l2)}
+.sc-nav-item{color:var(--sc-secondary);font-weight:500}
+.sc-nav-item[aria-current="page"],.sc-option[aria-checked="true"]{color:var(--sc-primary);background:var(--dsw-alias-interactive-bg-active)}
+.sc-options{display:grid;gap:var(--sc-sm)}
+.sc-option{display:flex;align-items:flex-start;gap:var(--sc-sm);min-height:36px;width:100%;padding:var(--sc-sm) var(--sc-md);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:transparent}
+.sc-option-copy{display:grid;gap:2px;flex:1}
+.sc-option-label,.sc-switch-label{font-weight:500}
+.sc-check{display:grid;place-items:center;flex:none;width:16px;height:20px}
+.sc-meta{display:grid;gap:var(--sc-sm)}
+.sc-meta-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--sc-sm) var(--sc-md);align-items:baseline}
+.sc-meta dd{text-align:end}
+.sc-switch{display:flex;align-items:center;gap:var(--sc-sm);min-height:36px;max-width:100%;width:100%;padding:var(--sc-xs) var(--sc-sm);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:transparent}
+.sc-switch-label{flex:1}
+.sc-switch-track{position:relative;flex:none;width:28px;height:16px;border-radius:999px;corner-shape:round;background:var(--dsw-alias-interactive-bg-active);box-shadow:inset 0 0 0 0.5px var(--dsw-alias-border-l3)}
+.sc-switch-track::after{content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;width:10px;height:10px;border-radius:50%;corner-shape:round;background:var(--sc-secondary)}
+.sc-switch[aria-checked="true"] .sc-switch-track{background:var(--dsw-alias-state-business-primary)}
+.sc-switch[aria-checked="true"] .sc-switch-track::after{inset-inline-start:15px;background:var(--dsw-alias-label-on-color)}
+.sc-feedback{display:flex;align-items:center;gap:var(--sc-sm) var(--sc-md);flex-wrap:wrap;padding-inline-start:var(--sc-sm);border-inline-start:2px solid var(--dsw-alias-state-error-primary)}
+.sc-feedback p{flex:1 1 12rem}
+.sc-status{color:var(--sc-secondary)}
+.sc-empty,.sc-loading{display:grid;place-items:center;min-height:76px;color:var(--sc-secondary);text-align:center}
+.sc-spinner{width:18px;height:18px;border:2px solid var(--dsw-alias-border-l2);border-top-color:var(--dsw-alias-state-business-primary);border-radius:50%;corner-shape:round;animation:sc-spin .8s linear infinite}
+.sc-skeleton{display:grid;min-height:54px;align-content:center;gap:var(--sc-xs);padding-inline:var(--sc-md);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-interactive-bg-hover)}
+.sc-skeleton::before,.sc-skeleton::after{content:"";display:block;height:8px;width:33%;background:var(--dsw-alias-interactive-bg-active);border-radius:var(--dsw-radius-xs)}
+.sc-skeleton::after{width:58%}
+.sc-btn:focus-visible,.sc-option:focus-visible,.sc-switch:focus-visible,.sc-nav-item:focus-visible,.sc-session-value:focus-visible,.sc-section:focus-visible{outline:2px solid var(--sc-focus);outline-offset:2px}
+.sc-option:disabled{cursor:default;color:var(--sc-secondary);border-style:dashed}
+.sc-option[aria-disabled="true"]{cursor:default;color:var(--sc-secondary);border-style:dashed}
+.sc-btn:disabled,.sc-switch:disabled{cursor:not-allowed;color:var(--sc-secondary);border-style:dashed}
+.sc-switch[aria-disabled="true"]{cursor:default;color:var(--sc-secondary);border-style:dashed}
+.sc-footer{color:var(--sc-secondary)}
+@media(hover:hover){
+  .sc-btn:hover:enabled,.sc-option:hover:enabled:not([aria-disabled="true"]),.sc-switch:hover:enabled:not([aria-disabled="true"]),.sc-nav-item:hover{background:var(--dsw-alias-interactive-bg-hover)}
+  .sc-nav-item[aria-current="page"]:hover,.sc-option[aria-checked="true"]:hover:enabled{background:var(--dsw-alias-interactive-bg-active)}
+}
+@container(max-width:620px){.sc-grid{grid-template-columns:minmax(0,1fr)}}
+@media(hover:none){.sc-session-value{max-width:100%;white-space:normal}}
+@container(max-width:420px){.sc-meta-row{grid-template-columns:minmax(0,1fr);gap:var(--sc-xs)}.sc-meta dd{text-align:start}}
+@media(prefers-reduced-motion:reduce){.sc-spinner{animation:none}}
+@keyframes sc-spin{to{transform:rotate(1turn)}}
+`
 
     function selectedLabel(mode) { return MODE_LABELS[mode] || String(mode ?? '') }
 
-    function radioOption(key, selected, disabled, label, description, onClick) {
-      return h('button', {
-        key, type: 'button', role: 'radio', className: 'sc-option', 'aria-checked': selected, disabled,
-        style: { ...S.option, cursor: disabled ? 'default' : 'pointer', ...(selected ? S.optionSelected : {}) },
-        onClick,
+    function button(label, onClick, props = {}) {
+      return h('button', { type: 'button', className: 'sc-btn', onClick, ...props }, label)
+    }
+
+    function feedback(message, retry, retryLabel, key) {
+      return h('div', { className: 'sc-feedback', key },
+        h('p', { role: 'alert' }, message),
+        retry ? button(retryLabel, retry) : null)
+    }
+
+    function loading(label, rows = 0, key) {
+      return rows
+        ? h('div', { key, className: 'sc-options', role: 'status', 'aria-label': label },
+          Array.from({ length: rows }, (_, index) => h('span', { key: index, className: 'sc-skeleton', 'aria-hidden': true })))
+        : h('div', { key, className: 'sc-loading', role: 'status', 'aria-label': label }, h('span', { className: 'sc-spinner', 'aria-hidden': true }))
+    }
+
+    function switchButton(label, checked, stateLabel, disabled, onClick, props = {}) {
+      const pending = props['aria-busy'] === true
+      return h('button', { ...props, type: 'button', role: 'switch', className: 'sc-switch', 'aria-checked': checked,
+        'aria-label': label, disabled, 'aria-disabled': pending || undefined, onClick: () => { if (!disabled && !pending) onClick() } },
+      h('span', { className: 'sc-switch-label' }, label),
+      h('span', { className: 'sc-switch-state', 'aria-hidden': true }, stateLabel),
+      h('span', { className: 'sc-switch-track', 'aria-hidden': true }))
+    }
+
+    function moveRadio(event) {
+      const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+      if (!forward && !backward && event.key !== 'Home' && event.key !== 'End') return
+      const radios = Array.from(event.currentTarget.querySelectorAll('[role="radio"]:enabled:not([aria-disabled="true"])'))
+      const index = radios.indexOf(event.target)
+      if (index < 0) return
+      event.preventDefault()
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? radios.length - 1 : (index + (forward ? 1 : -1) + radios.length) % radios.length
+      if (next !== index) {
+        radios[next].focus()
+        if (radios[next].getAttribute('aria-checked') !== 'true') radios[next].click()
+      }
+    }
+
+    function radioGroup(label, entries, disabled, selected, onSelect, focusable = disabled, describedBy) {
+      const tabStop = entries.some(entry => entry.id === selected) ? selected : entries[0]?.id
+      return h('div', { className: 'sc-options', role: 'radiogroup', 'aria-label': label, 'aria-disabled': focusable || undefined,
+        'aria-describedby': describedBy, tabIndex: focusable ? 0 : undefined, onKeyDown: moveRadio },
+      entries.map(({ id, label: name, description }) => h('button', {
+        key: id, type: 'button', role: 'radio', className: 'sc-option', 'aria-checked': id === selected,
+        disabled: focusable, 'aria-disabled': disabled || undefined, tabIndex: id === tabStop ? 0 : -1,
+        onClick: () => { if (!disabled) onSelect(id) },
       },
-      h('span', { style: S.optionBody },
-        h('span', { style: S.optionLabel }, label),
-        description ? h('span', { style: S.optionDesc }, description) : null),
-      h('span', { style: S.check, 'aria-hidden': true }, selected ? '✓' : ''))
+      h('span', { className: 'sc-option-copy' },
+        h('span', { className: 'sc-option-label' }, name),
+        description ? h('span', { className: 'sc-option-desc' }, description) : null),
+      h('span', { className: 'sc-check', 'aria-hidden': true }, id === selected ? (CheckGlyph ? h(CheckGlyph) : '✓') : null))))
     }
 
     function metaRow(key, label, value) {
-      return h('li', { key, style: S.metaRow },
-        h('span', { style: S.metaKey }, label),
-        h('span', { style: S.metaVal }, value))
+      return h('div', { key, className: 'sc-meta-row' }, h('dt', null, label), h('dd', null, value))
+    }
+
+    function card(id, title, intro, body, view = id) {
+      return h('section', { id: 'sc-section-' + view, tabIndex: -1, className: 'sc-card sc-section sc-' + id, 'aria-labelledby': 'sc-title-' + id },
+        h('div', { className: 'sc-card-intro' },
+          h('h2', { id: 'sc-title-' + id }, title),
+          h('p', { className: 'sc-text' }, intro)),
+        ...body)
     }
 
     // ----- main page -----
@@ -487,7 +566,8 @@ window.__ModuleLoader__.load({
       const store = props.store
       const navigation = props.navigation
       const defaults = props.defaults
-      const t = typeof props.t === 'function' ? props.t : (typeof props.fallbackT === 'function' ? props.fallbackT : makeT(STRINGS.zh))
+      const translate = typeof props.t === 'function' ? props.t : (typeof props.fallbackT === 'function' ? props.fallbackT : fallbackT)
+      const t = (key, params) => translate(key, params).replace(/。$/u, '')
       const select = typeof props.useSessions === 'function' ? props.useSessions : (pick) => pick(api.getListSnapshot())
 
       const sessionId = select(currentSessionId)
@@ -510,8 +590,8 @@ window.__ModuleLoader__.load({
       const teamService = React.useSyncExternalStore(api.teamBridge.subscribe, api.teamBridge.getSnapshot)
       const presetService = React.useSyncExternalStore(api.presetBridge.subscribe, api.presetBridge.getSnapshot)
       const [teamPending, setTeamPending] = React.useState(false)
-      const [teamError, setTeamError] = React.useState('')
-      const [teamNotice, setTeamNotice] = React.useState('')
+      const [teamFeedback, setTeamFeedback] = React.useState(null)
+      const [defaultsRetry, setDefaultsRetry] = React.useState(undefined)
       const [openError, setOpenError] = React.useState('')
       const [presetNames, setPresetNames] = React.useState({})
 
@@ -548,25 +628,25 @@ window.__ModuleLoader__.load({
         if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return
         const target = document.getElementById(nav.view === 'overview' ? 'sc-section-overview' : 'sc-section-' + nav.view)
         if (!target) return
-        if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start', behavior: 'smooth' })
-        if (nav.view !== 'overview' && typeof target.focus === 'function') target.focus({ preventScroll: true })
+        const page = target.closest?.('.sc-page')
+        if (page) page.scrollTop = 0
+        if (nav.nonce > 0 && typeof target.focus === 'function') target.focus({ preventScroll: true })
       }, [nav.view, nav.nonce])
 
       async function chooseTeam(enabled) {
         if (teamPending || !sessionId || teamLocked !== false) return
         setTeamPending(true)
-        setTeamError('')
-        setTeamNotice('')
+        setTeamFeedback(null)
         try {
           const result = await api.setTeamMode(sessionId, enabled)
-          if (result && result.ok === true) setTeamNotice(t('teamSaved'))
+          if (result && result.ok === true) setTeamFeedback({ sessionId, saved: true })
           else {
             const code = result && result.code
             const reason = code === 'TEAM_LEAD_REQUIRED' ? t('teamChild') : ((result && result.error) || t('teamUnknown'))
-            setTeamError(t('teamFailed', { message: reason }))
+            setTeamFeedback({ sessionId, enabled, message: reason })
           }
         } catch (error) {
-          setTeamError(t('teamFailed', { message: messageOf(error) }))
+          setTeamFeedback({ sessionId, enabled, message: messageOf(error) })
         } finally {
           setTeamPending(false)
         }
@@ -574,22 +654,23 @@ window.__ModuleLoader__.load({
 
       function openRd() {
         setOpenError('')
-        const result = api.openPanel(RD_PANEL_ID)
-        if (!result || result.ok !== true) setOpenError(t('openRdFailed', { message: (result && result.error) || '' }))
+        try {
+          const result = api.openPanel(RD_PANEL_ID)
+          if (!result || result.ok !== true) setOpenError(t('openRdFailed', { message: result?.error || '' }))
+        } catch (error) {
+          setOpenError(t('openRdFailed', { message: messageOf(error) }))
+        }
       }
 
       async function toggleFeature(id) {
-        if (!features || typeof features.toggle !== 'function') return
+        if (typeof features.toggle !== 'function' || features.isLocked(id)) return
         try { await features.toggle(id, !features.isEnabled(id)) } catch {}
       }
 
       async function saveDefaultCollaboration(next) {
         if (next === undefined) return
-        await defaults.setCollaboration(next)
-      }
-
-      function describeDefaultsError() {
-        return harnessErrorText(defaultsState, t)
+        setDefaultsRetry(next)
+        if (await defaults.setCollaboration(next)) setDefaultsRetry(undefined)
       }
 
       const selectedMode = modeState.modes.find(mode => mode.id === modeState.mode)
@@ -601,8 +682,10 @@ window.__ModuleLoader__.load({
       else if (modeState.saving) modeReason = t('modeSaving')
       else if (modeState.status === 'idle' || modeState.status === 'loading') modeReason = t('modeLoading')
       else if (modeState.status === 'error') modeReason = modeState.error || t('modeUnavailable')
-      else modeReason = modeState.error || modeState.reason || (selectedMode ? selectedMode.description : '')
-      const modeTitleText = selectedMode && modeState.status === 'ready' ? t('modeCurrent', { mode: selectedMode.label }) : (modeState.status === 'error' ? t('modeUnavailable') : t('modeLoading'))
+      else modeReason = modeState.error || modeState.reason || (!modeState.canSwitch && selectedMode ? selectedMode.description : '')
+      const modeTitleText = selectedMode ? t('modeCurrent', { mode: selectedMode.label }) : ''
+      const modeLoading = Boolean(sessionId && featureOn && (modeState.status === 'idle' || modeState.status === 'loading'))
+      const modeError = Boolean(sessionId && featureOn && modeState.status === 'error')
 
       const teamActionable = Boolean(sessionId) && !childSession && teamLocked === false && typeof teamEnabled === 'boolean' && teamService && typeof teamService.setEnabled === 'function'
       let teamReason = ''
@@ -620,115 +703,112 @@ window.__ModuleLoader__.load({
         : t('presetUnknown')
 
       const defaultsView = defaultsState
-      const defaultsDoc = defaultsView.status === 'ready' && defaultsView.doc ? defaultsView.doc : null
+      const defaultsDoc = defaultsView.doc
       const defaultModel = defaultsDoc ? (modelOf(defaultsDoc.defaults) || t('defaultsModelUnset')) : ''
       const defaultCollab = defaultsDoc ? collaborationOf(defaultsDoc.defaults) : undefined
       const defaultCollabText = defaultCollab === true ? t('defaultsCollabTeam') : defaultCollab === false ? t('defaultsCollabSingle') : t('defaultsCollabUnset')
 
-      const featureEntries = [
-        { id: 'answerMode', label: t('featureAnswerMode') },
+      const title = sessionTitle || sessionId || t('noSessionShort')
+      const sessionValue = h('span', { className: 'sc-session-value', tabIndex: Tooltip && sessionId ? 0 : undefined }, title)
+      const sessionChip = h('div', { className: 'sc-session' },
+        h('span', null, t('sessionLabel')),
+        Tooltip && sessionId
+          ? h(Tooltip, { label: title === sessionId ? title : title + '\n' + sessionId, side: 'bottom', delayMs: 250, maxWidth: 300 }, sessionValue)
+          : sessionValue)
+      const header = h('header', { id: 'sc-section-overview', tabIndex: -1, className: 'sc-header sc-section' },
+        h('div', { className: 'sc-header-copy' }, h('h1', null, t('title')), h('p', { className: 'sc-text' }, t('subtitle'))),
+        sessionChip)
+      const navLabels = [t('overview'), t('modeTitle'), t('teamTitle'), t('defaultsTitle')]
+      const navBar = h('nav', { className: 'sc-nav', 'aria-label': t('panelName') }, NAV_VIEWS.map((view, index) =>
+        h('button', { key: view, className: 'sc-nav-item', type: 'button', 'aria-current': view === nav.view ? 'page' : undefined,
+          onClick: () => navigation.show(view) }, navLabels[index])))
+
+      const presetCard = card('preset', t('presetTitle'), t('presetIntro'), [
+        h('div', { className: 'sc-actions' },
+          h('span', { className: 'sc-value', 'data-current-preset': presetId || '' }, presetText),
+          presetId === 'standard' ? h('span', { className: 'sc-value-secondary' }, t('presetStandard')) : null),
+        h('p', { className: 'sc-note' }, t('presetReadOnly')),
+        button(t('openRd'), openRd),
+        openError ? feedback(openError, openRd, t('retry')) : null,
+      ])
+
+      const modeStatus = [featureOn ? modeTitleText : '', modeLoading || (modeError && !running) ? '' : modeReason].filter(Boolean).join(' · ').replace(/。$/u, '')
+      const modeOptions = sessionId && (!modeLoading || selectedMode)
+        ? radioGroup(t('modeTitle'), modeState.modes, modeDisabled, modeState.mode, id => { void modeSession.select(id) },
+          modeDisabled && !modeState.saving, modeStatus ? 'sc-mode-status' : undefined)
+        : null
+      const modeCard = card('mode', t('modeTitle'), t('modeIntro'), [
+        !sessionId ? h('p', { className: 'sc-empty' }, t('noSession')) : null,
+        modeOptions,
+        modeStatus && sessionId ? h('p', { className: 'sc-status', id: 'sc-mode-status', role: 'status' }, modeStatus) : null,
+        modeLoading ? loading(t('modeLoading'), selectedMode ? 0 : 2) : null,
+        modeError ? feedback((modeState.error || t('modeUnavailable')).replace(/。$/u, ''), () => { void modeSession.load(true) }, t('retry')) : null,
+        h('p', { className: 'sc-note' }, t('modeComposerNote')),
+      ], 'answer-mode')
+
+      const teamEntries = [
+        { id: 'single', label: t('teamSingle'), description: t('teamSingleDesc') },
+        { id: 'team', label: t('teamTeam'), description: t('teamTeamDesc') },
       ]
+      const teamSelection = teamEnabled === true ? 'team' : teamEnabled === false ? 'single' : null
+      const teamMessage = teamFeedback?.sessionId === sessionId ? teamFeedback : null
+      const teamCard = card('team', t('teamTitle'), t('teamIntro'), [
+        sessionId ? radioGroup(t('teamTitle'), teamEntries, teamPending || !teamActionable, teamSelection,
+          id => { if (!teamPending && teamActionable) void chooseTeam(id === 'team') },
+          !teamActionable, teamReason ? 'sc-team-status' : undefined) : null,
+        teamReason ? h('p', { className: sessionId ? 'sc-status' : 'sc-empty', id: 'sc-team-status', role: 'status' }, teamReason) : null,
+        teamMessage?.message ? feedback(t('teamFailed', { message: teamMessage.message }),
+          teamActionable && !teamPending ? () => { void chooseTeam(teamMessage.enabled) } : null, t('retry')) : null,
+        teamMessage?.saved ? h('p', { className: 'sc-status', role: 'status' }, t('teamSaved')) : null,
+        h('p', { className: 'sc-note' }, t('teamNote')),
+      ])
 
-      const sessionChip = h('span', { style: S.sessionChip },
-        h('span', null, t('sessionLabel') + '：'),
-        h('span', { style: S.sessionValue }, sessionTitle || sessionId || t('noSessionShort')))
-      const header = h('header', { id: 'sc-section-overview', tabIndex: -1, className: 'sc-section', style: { ...S.header, marginBottom: 16 } },
-        h('div', null,
-          h('h1', { style: S.h1 }, t('title')),
-          h('p', { style: S.sub }, t('subtitle'))),
-        Tooltip && sessionId ? h(Tooltip, { label: sessionId, side: 'bottom', delayMs: 250, maxWidth: 300 }, sessionChip) : sessionChip)
-
-      const presetCard = h('section', { 'aria-labelledby': 'sc-title-preset', style: S.card },
-        h('h2', { id: 'sc-title-preset', style: S.h2 }, t('presetTitle')),
-        h('p', { style: S.text }, t('presetIntro')),
-        h('div', { style: S.row },
-          h('span', { style: S.badge, 'data-current-preset': presetId || '' }, presetText),
-          presetId === 'standard' ? h('span', { style: S.badgeMuted }, t('presetStandard')) : null),
-        h('p', { style: S.note }, t('presetReadOnly')),
-        h('div', { style: S.actions },
-          h('button', { type: 'button', className: 'sc-btn', style: S.btn, onClick: openRd }, t('openRd'))),
-        openError ? h('p', { style: S.error, role: 'alert' }, openError) : null)
-
-      const modeOptions = modeState.modes.map(mode => radioOption(mode.id, modeState.mode === mode.id, modeDisabled, mode.label, mode.description, () => {
-        if (!modeDisabled) void modeSession.select(mode.id)
-      }))
-      const modeCard = h('section', { id: 'sc-section-answer-mode', tabIndex: -1, className: 'sc-section', 'aria-labelledby': 'sc-title-mode', style: S.card },
-        h('h2', { id: 'sc-title-mode', style: S.h2 }, t('modeTitle')),
-        h('p', { style: S.text }, t('modeIntro')),
-        sessionId ? h('div', { role: 'radiogroup', 'aria-label': t('modeTitle'), style: S.options }, modeOptions) : h('p', { style: S.note }, t('noSession')),
-        h('p', { style: S.hint, role: modeState.status === 'error' ? 'alert' : 'status' }, modeTitleText + (modeReason ? ' · ' + modeReason : '')),
-        modeState.status === 'error' ? h('div', { style: S.actions },
-          h('button', { type: 'button', className: 'sc-btn', style: S.btn, onClick: () => { void modeSession.load() } }, t('retry'))) : null,
-        h('p', { style: S.note }, t('modeComposerNote')))
-
-      const teamOptions = [
-        radioOption('single', teamEnabled === false, teamPending || !teamActionable, t('teamSingle'), t('teamSingleDesc'), () => { if (!teamPending && teamActionable) void chooseTeam(false) }),
-        radioOption('team', teamEnabled === true, teamPending || !teamActionable, t('teamTeam'), t('teamTeamDesc'), () => { if (!teamPending && teamActionable) void chooseTeam(true) }),
-      ]
-      const defaultsBody = []
-      if (defaultsView.status === 'idle' || defaultsView.status === 'loading') {
-        defaultsBody.push(h('p', { key: 'loading', style: S.hint, role: 'status' }, t('defaultsLoading')))
-      } else if (defaultsView.status === 'ready' && defaultsDoc) {
-        defaultsBody.push(h('ul', { key: 'meta', style: S.meta },
+      const defaultsLoading = defaultsView.status === 'idle' || defaultsView.status === 'loading'
+      const refreshDefaults = () => { void defaults.refresh() }
+      const defaultReady = defaultsView.status === 'ready'
+      const defaultChecked = defaultCollab === true
+      const defaultsCard = card('defaults', t('defaultsTitle'), t('defaultsIntro'), [
+        defaultsDoc ? h('dl', { className: 'sc-meta' },
           metaRow('model', t('defaultsModel'), defaultModel),
-          metaRow('collab', t('defaultsCollab'), defaultCollabText)))
-        if (defaultsDoc.revision === null) {
-          defaultsBody.push(h('p', { key: 'readonly', style: S.note }, t('defaultsReadOnly')))
-        } else {
-          const checked = defaultCollab === true
-          defaultsBody.push(h('button', {
-            key: 'toggle', type: 'button', role: 'switch', className: 'sc-switch', 'aria-checked': checked,
-            disabled: defaultsView.pending, style: { ...S.switch, ...(checked ? S.switchOn : {}) },
-            onClick: () => { void saveDefaultCollaboration(!checked) },
-          }, h('span', null, t('defaultsCollabToggle')), h('span', { style: S.switchState }, checked ? t('featureOn') : t('featureOff'))))
-        }
-        if (defaultsView.notice === 'saved') defaultsBody.push(h('p', { key: 'saved', style: S.ok, role: 'status' }, t('defaultsSaved')))
-        if (defaultsView.error) defaultsBody.push(h('p', { key: 'error', style: S.error, role: 'alert' }, t('defaultsSaveFailed', { message: describeDefaultsError() })))
-      } else {
-        defaultsBody.push(h('p', { key: 'error', style: S.error, role: 'alert' }, t('defaultsUnavailable', { message: describeDefaultsError() })))
-      }
-      const defaultsRefresh = h('button', { type: 'button', className: 'sc-btn sc-link', style: S.linkBtn, disabled: defaultsView.pending, onClick: () => { void defaults.refresh() } }, t('refresh'))
-      const defaultsBlock = h('section', { id: 'sc-section-defaults', tabIndex: -1, className: 'sc-section', 'aria-labelledby': 'sc-title-defaults', style: S.subCard },
-        h('div', { style: { ...S.row, justifyContent: 'space-between' } },
-          h('h3', { id: 'sc-title-defaults', style: S.h3 }, t('defaultsTitle')),
-          defaultsRefresh),
-        h('p', { style: S.note }, t('defaultsIntro')),
-        ...defaultsBody)
+          metaRow('collab', t('defaultsCollab'), defaultCollabText)) : null,
+        defaultsDoc && defaultsDoc.revision === null ? h('p', { className: 'sc-note' }, t('defaultsReadOnly')) : null,
+        defaultsDoc && defaultsDoc.revision !== null ? switchButton(t('defaultsCollabToggle'), defaultChecked,
+          defaultChecked ? t('featureOn') : t('featureOff'), !defaultReady,
+          () => { void saveDefaultCollaboration(!defaultChecked) }, { 'aria-busy': defaultsView.pending || undefined }) : null,
+        defaultsLoading ? loading(t('defaultsLoading')) : null,
+        defaultsView.notice === 'saved' && !defaultsLoading && !defaultsView.error ? h('p', { className: 'sc-status', role: 'status' }, t('defaultsSaved')) : null,
+        defaultsView.error ? feedback(t(defaultReady ? 'defaultsSaveFailed' : 'defaultsUnavailable', { message: harnessErrorText(defaultsView, t) }),
+          defaultReady && defaultsRetry !== undefined ? () => { void saveDefaultCollaboration(defaultsRetry) } : refreshDefaults, t('retry')) : null,
+        button(t('refresh'), refreshDefaults, { disabled: defaultsLoading || defaultsView.pending }),
+      ])
 
-      const teamCard = h('section', { id: 'sc-section-team', tabIndex: -1, className: 'sc-section', 'aria-labelledby': 'sc-title-team', style: S.card },
-        h('h2', { id: 'sc-title-team', style: S.h2 }, t('teamTitle')),
-        h('p', { style: S.text }, t('teamIntro')),
-        sessionId ? h('div', { role: 'radiogroup', 'aria-label': t('teamTitle'), style: S.options }, teamOptions) : null,
-        teamReason ? h('p', { style: S.hint, role: 'status' }, teamReason) : null,
-        teamError ? h('p', { style: S.error, role: 'alert' }, teamError) : null,
-        teamNotice ? h('p', { style: S.ok, role: 'status' }, teamNotice) : null,
-        h('p', { style: S.note }, t('teamNote')),
-        defaultsBlock)
+      const refreshFeatures = () => { void features.refresh?.() }
+      const featurePending = featureSnapshot.pending?.answerMode === true
+      const featureLocked = features.isLocked('answerMode')
+      const featureLoading = featureSnapshot.status === 'loading' || featureSnapshot.status === 'idle'
+      const featureInitial = featureLoading && !featureSnapshot.features?.length
+      const featureSaveError = featureSnapshot.errorOperation === 'save'
+      const featureReadError = featureSnapshot.features?.length ? 'featuresRefreshFailed' : 'featuresUnavailable'
+      const featureStrip = card('features', t('featuresTitle'), t('featuresIntro'), [
+        featureInitial ? loading(t('featuresLoading'), 1) : switchButton(t('featureAnswerMode'), featureOn, featureOn ? t('featureOn') : t('featureOff'),
+          featureLocked || featureLoading, () => { void toggleFeature('answerMode') },
+          { 'data-feature': 'answerMode', 'aria-busy': featurePending || featureLoading || undefined }),
+        featureLocked ? h('p', { className: 'sc-note' }, t('featureLocked')) : null,
+        featureSnapshot.error ? feedback(featureSaveError ? featureSnapshot.error.replace(/。$/u, '')
+          : t(featureReadError) + '（' + featureSnapshot.error.replace(/。$/u, '') + '）',
+          featureSaveError && !featureLocked && !featurePending ? () => { void toggleFeature('answerMode') } : refreshFeatures, t('retry')) : null,
+      ])
 
-      const featureError = featureSnapshot.error
-        ? (featureSnapshot.status === 'error' ? t('featuresUnavailable') + '（' + featureSnapshot.error + '）' : featureSnapshot.error)
-        : ''
-      const featureStrip = h('section', { 'aria-label': t('featuresTitle'), style: S.features },
-        h('div', null,
-          h('h2', { style: S.h3 }, t('featuresTitle')),
-          h('p', { style: S.note }, t('featuresIntro'))),
-        h('div', { style: S.featureRow }, featureEntries.map(entry => {
-          const enabled = features.isEnabled(entry.id) !== false
-          const pending = featureSnapshot.pending && featureSnapshot.pending[entry.id] === true
-          return h('button', {
-            key: entry.id, type: 'button', role: 'switch', className: 'sc-switch', 'aria-checked': enabled, disabled: pending,
-            'data-feature': entry.id, style: { ...S.switch, ...(enabled ? S.switchOn : {}) }, onClick: () => { void toggleFeature(entry.id) },
-          }, h('span', null, entry.label), h('span', { style: S.switchState }, enabled ? t('featureOn') : t('featureOff')))
-        })),
-        featureError ? h('p', { style: S.error, role: 'alert' }, featureError) : null)
-
-      return h('div', { style: S.page },
+      const detail = { 'answer-mode': modeCard, team: teamCard, defaults: defaultsCard }[nav.view]
+      return h('div', { className: 'sc-page' },
         h('style', null, CSS + (tooltip ? tooltip.CSS : '')),
-        h('div', { style: S.wrap },
+        h('div', { className: 'sc-wrap', 'data-view': nav.view },
           header,
-          h('div', { style: S.grid }, presetCard, modeCard, teamCard),
+          navBar,
+          detail ? h('div', { className: 'sc-detail', key: nav.view }, detail)
+            : h('div', { className: 'sc-grid', key: 'overview' }, presetCard, modeCard, defaultsCard, teamCard),
           featureStrip,
-          h('p', { style: S.footer }, t('footerNote'))))
+          h('p', { className: 'sc-footer' }, t('footerNote'))))
     }
 
     // ----- plugin -----
@@ -896,7 +976,7 @@ window.__ModuleLoader__.load({
     function PanelIcon(props) {
       const size = props && props.size ? props.size : 18
       const stroke = { stroke: 'currentColor', strokeWidth: 1.6, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' }
-      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true, style: { display: 'block' } },
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true, className: 'sc-panel-icon' },
         h('path', { d: 'M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1', ...stroke }),
         h('circle', { cx: 15, cy: 7, r: 2, ...stroke }),
         h('circle', { cx: 9, cy: 12, r: 2, ...stroke }),
@@ -906,7 +986,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'layout', 'sessions', 'connection'],
       __test: {
-        STRINGS, CSS, S, NS, PANEL_ID, RD_PANEL_ID, FEATURE_STORE_KEY, NAV_VIEWS,
+        STRINGS, CSS, NS, PANEL_ID, RD_PANEL_ID, FEATURE_STORE_KEY, NAV_VIEWS,
         makeT, normalizeView, createNavigationStore, createValueBridge, createDefaultsStore,
         currentSessionId, presetOf, teamEnabledOf, teamLockedOf, isSubagentSession, resumeStateOf,
         normalizeHarnessDoc, composeDefaults, modelOf, summaryModelOf, collaborationOf, harnessErrorText,

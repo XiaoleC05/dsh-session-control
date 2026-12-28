@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { TOOLTIP_CSS, createTooltip, placeTooltip } from '../src/client/tooltip.js'
+import { TOOLTIP_CSS, createTooltip, placeTooltip, placeFloating } from '../src/client/tooltip.js'
 
 const anchorAt = (left, top, width = 22, height = 22) => ({ left, right: left + width, top, bottom: top + height })
 const input = { anchor: anchorAt(400, 400), width: 118, height: 26, viewportWidth: 1280, viewportHeight: 900, side: 'right', align: 'center', gap: 8 }
@@ -76,7 +76,7 @@ test('CSS matches the native tooltip tokens and transform placement', () => {
   assert.match(TOOLTIP_CSS, /border-radius:var\(--dsw-radius-sm\)/)
   assert.match(TOOLTIP_CSS, /max-width:min\(50vw, calc\(100vw - 24px\)\)/)
   assert.match(TOOLTIP_CSS, /max-height:calc\(100vh - 24px\)/)
-  assert.match(TOOLTIP_CSS, /overflow-wrap:break-word/)
+  assert.match(TOOLTIP_CSS, /overflow-wrap:anywhere/)
   assert.match(TOOLTIP_CSS, /\.dsh-tooltip\[data-side='right'\],\.dsh-tooltip\[data-side='left'\]\{transform:translateY\(-50%\)\}/)
   assert.match(TOOLTIP_CSS, /\.dsh-tooltip\[data-side='bottom'\]\{transform:translateX\(-50%\)\}/)
   assert.match(TOOLTIP_CSS, /\.dsh-tooltip\[data-side='top'\]\{transform:translate\(-50%,-100%\)\}/)
@@ -85,7 +85,8 @@ test('CSS matches the native tooltip tokens and transform placement', () => {
   assert.doesNotMatch(TOOLTIP_CSS, /text-align:left/)
   assert.doesNotMatch(TOOLTIP_CSS, /, #1f2328/)
   const source = readFileSync(new URL('../src/client/tooltip.js', import.meta.url), 'utf8')
-  assert.equal(/@deepseek-ai|createPortal|document\.body|appendChild/.test(source), false, 'no host UI import, portal, or body append')
+  assert.match(source, /showPopover/)
+  assert.doesNotMatch(source, /@deepseek-ai|createPortal|document\.body|appendChild/)
 })
 
 // ---- a tiny hook runner: enough for the Tooltip state machine without jsdom ----
@@ -207,6 +208,8 @@ test('hover shows a fitted, fixed bubble and pointer leave removes it and its li
     const bubble = findNode(tree, node => node.props?.role === 'tooltip')
     assert.ok(bubble)
     assert.equal(bubble.props.className, 'dsh-tooltip')
+    assert.equal(bubble.props.popover, 'manual')
+    assert.equal(findNode(tree, node => node.type === 'button').props['aria-describedby'], bubble.props.id)
     assert.equal(textOf(bubble), 'mode reason')
     assert.equal(harness.bubbleNode.dataset.side, 'top')
     assert.equal(harness.bubbleNode.style.visibility, 'visible')
@@ -312,4 +315,14 @@ test('a visible bubble repositions when its label changes', () => {
     assert.ok(findNode(tree, node => node.props?.role === 'tooltip'))
     assert.equal(harness.bubbleNode.style.left, '162px')
   } finally { harness.dispose() }
+})
+
+test('floating controls fit above or below, including a short viewport and frame clearance', () => {
+  const anchor = anchorAt(365, 84, 30, 28)
+  const below = placeFloating(anchor, 230, 96, 390, 350, 34)
+  assert.deepEqual(below, { left: 148, top: 120, maxHeight: 218 })
+  const above = placeFloating(anchorAt(8, 300, 40, 30), 230, 96, 390, 350, 34)
+  assert.deepEqual(above, { left: 12, top: 196, maxHeight: 246 })
+  const cramped = placeFloating(anchorAt(4, 49, 40, 30), 140, 280, 160, 110, 32)
+  assert.deepEqual(cramped, { left: 12, top: 44, maxHeight: 54 })
 })

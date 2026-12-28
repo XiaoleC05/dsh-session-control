@@ -4,8 +4,8 @@
  * Local copy of the host primitive Tooltip styling (MIT, 0.3.0-rc.3):
  * fixed-position bubble, transform-based sides, data-align edges, preferred
  * side then opposite then perpendicular, 12px viewport margin, hover/focus
- * triggers and Escape dismissal. It imports no host UI module and renders its
- * bubble in place (no portal), so each plugin bundle stays self-contained.
+ * triggers and Escape dismissal. Use the browser top layer for clipping and
+ * stacking while keeping host theme variables inherited from the anchor.
  */
 
 export const TOOLTIP_CSS = `
@@ -14,6 +14,9 @@ export const TOOLTIP_CSS = `
   align-items:safe center;
   gap:8px;
   position:fixed;
+  inset:auto;
+  margin:0;
+  border:0;
   z-index:100;
   width:max-content;
   box-sizing:border-box;
@@ -27,7 +30,7 @@ export const TOOLTIP_CSS = `
   font-size:13px;
   line-height:20px;
   white-space:pre-line;
-  overflow-wrap:break-word;
+  overflow-wrap:anywhere;
   pointer-events:none;
   animation:dsh-tooltip-in 150ms var(--ds-ease-in-out);
 }
@@ -75,10 +78,54 @@ export function placeTooltip(input) {
   return { left: clampX(fallback.left), top: clampY(fallback.top), side, width, height, overflow: true }
 }
 
+/** Anchor a scrollable surface above the trigger, or below when it fits better. */
+export function placeFloating(anchor, width, height, viewportWidth, viewportHeight, topClearance = 0, gap = 8) {
+  const margin = 12
+  const topEdge = Math.min(viewportHeight - margin, topClearance + margin)
+  const bottomEdge = viewportHeight - margin
+  const spaceAbove = Math.max(0, Math.min(anchor.top - gap, bottomEdge) - topEdge)
+  const spaceBelow = Math.max(0, bottomEdge - Math.max(topEdge, anchor.bottom + gap))
+  const above = height <= spaceAbove || (height > spaceBelow && spaceAbove >= spaceBelow)
+  const space = above ? spaceAbove : spaceBelow
+  const maxHeight = space >= Math.min(44, height) ? space : Math.max(0, bottomEdge - topEdge)
+  const measuredHeight = Math.min(height, maxHeight)
+  const left = Math.max(margin, Math.min(anchor.left, viewportWidth - margin - width))
+  const top = above ? anchor.top - gap - measuredHeight : anchor.bottom + gap
+  return { left, top: Math.max(topEdge, Math.min(top, bottomEdge - measuredHeight)), maxHeight }
+}
+
+export function mountFloating(anchor, surface, gap = 8) {
+  if (!anchor || !surface || typeof window === 'undefined') return undefined
+  surface.showPopover?.()
+  const fit = () => {
+    const frame = parseFloat(window.getComputedStyle(surface).getPropertyValue('--dsh-frame-top-clearance')) || 0
+    const { width, height } = surface.getBoundingClientRect()
+    const naturalHeight = Math.max(height, surface.scrollHeight + surface.offsetHeight - surface.clientHeight)
+    const { left, top, maxHeight } = placeFloating(anchor.getBoundingClientRect(), width, naturalHeight, window.innerWidth, window.innerHeight, frame, gap)
+    surface.style.left = left + 'px'
+    surface.style.top = top + 'px'
+    surface.style.maxHeight = maxHeight + 'px'
+    surface.style.visibility = 'visible'
+  }
+  fit()
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
+  observer?.observe(anchor)
+  observer?.observe(surface)
+  window.addEventListener('resize', fit)
+  window.addEventListener('scroll', fit, true)
+  return () => {
+    observer?.disconnect()
+    window.removeEventListener('resize', fit)
+    window.removeEventListener('scroll', fit, true)
+    if (surface.isConnected) surface.hidePopover?.()
+  }
+}
+
 export function createTooltip(React) {
   const h = React.createElement
   const cloneElement = React.cloneElement
   const Fragment = React.Fragment
+  let idSequence = 0
 
   function isClipped(anchor) {
     if (!anchor) return false
@@ -92,6 +139,9 @@ export function createTooltip(React) {
 
   function Tooltip(props) {
     const { label, side = 'right', align = 'center', delayMs = 0, focusDelayMs = 0, gap = 8, disabled = false, onlyWhenClipped = false, maxWidth, children } = props
+    const id = typeof React.useId === 'function' ? React.useId() : null
+    const [fallbackId] = React.useState(() => 'sc-tooltip-' + ++idSequence)
+    const tooltipId = id ? 'sc-tooltip-' + id : fallbackId
     const [visible, setVisible] = React.useState(false)
     const anchorRef = React.useRef(null)
     const bubbleRef = React.useRef(null)
@@ -124,8 +174,13 @@ export function createTooltip(React) {
       const onKeyDown = event => {
         if (event && event.key === 'Escape') withdraw()
       }
+      const onPointerDown = event => { if (!anchorRef.current?.contains?.(event.target)) withdraw() }
       document.addEventListener('keydown', onKeyDown)
-      return () => { if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', onKeyDown) }
+      document.addEventListener('pointerdown', onPointerDown, true)
+      return () => {
+        document.removeEventListener?.('keydown', onKeyDown)
+        document.removeEventListener?.('pointerdown', onPointerDown, true)
+      }
     }, [visible])
 
     React.useEffect(() => {
@@ -133,6 +188,7 @@ export function createTooltip(React) {
       const bubble = bubbleRef.current
       const anchor = anchorRef.current
       if (!bubble || !anchor) return undefined
+      bubble.showPopover?.()
       const fit = () => {
         if (typeof anchor.getBoundingClientRect !== 'function' || typeof bubble.getBoundingClientRect !== 'function') return
         const rect = anchor.getBoundingClientRect()
@@ -156,13 +212,18 @@ export function createTooltip(React) {
       fit()
       let observer = null
       if (typeof ResizeObserver === 'function') {
-        try { observer = new ResizeObserver(fit); observer.observe(bubble) } catch { observer = null }
+        observer = new ResizeObserver(fit)
+        observer.observe(bubble)
+        observer.observe(anchor)
       }
       const host = typeof window !== 'undefined' ? window : null
-      if (host && typeof host.addEventListener === 'function') host.addEventListener('resize', fit)
+      host?.addEventListener?.('resize', fit)
+      host?.addEventListener?.('scroll', fit, true)
       return () => {
         if (observer && typeof observer.disconnect === 'function') observer.disconnect()
-        if (host && typeof host.removeEventListener === 'function') host.removeEventListener('resize', fit)
+        host?.removeEventListener?.('resize', fit)
+        host?.removeEventListener?.('scroll', fit, true)
+        if (bubble.isConnected) bubble.hidePopover?.()
       }
     }, [visible, side, align, gap, maxWidth, label])
 
@@ -196,8 +257,10 @@ export function createTooltip(React) {
       if (typeof ref === 'function') ref(el)
       else if (ref && typeof ref === 'object') ref.current = el
     }
+    const describedBy = [anchorProps['aria-describedby'], visible ? tooltipId : ''].filter(Boolean).join(' ')
     const propsForAnchor = {
       ref: mergedRef,
+      'aria-describedby': describedBy || undefined,
       onPointerEnter: chain('onPointerEnter', event => {
         if (event && event.pointerType === 'touch') return
         if (event && event.pointerType === 'mouse' && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(any-hover: hover)').matches) return
@@ -234,6 +297,8 @@ export function createTooltip(React) {
     const bubble = visible && typeof label === 'string' && label !== ''
       ? h('span', {
           ref: bubbleRef,
+          id: tooltipId,
+          popover: 'manual',
           role: 'tooltip',
           className: 'dsh-tooltip',
           'data-side': side,
@@ -244,5 +309,5 @@ export function createTooltip(React) {
     return h(Fragment, null, cloneElement(anchor, propsForAnchor), bubble)
   }
 
-  return { Tooltip, CSS: TOOLTIP_CSS, placeTooltip }
+  return { Tooltip, CSS: TOOLTIP_CSS, placeTooltip, mountFloating }
 }
