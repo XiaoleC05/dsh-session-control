@@ -16,7 +16,7 @@
 
 ## 简介
 
-dsh-session-control 是一个非官方的 DeepSeek Harness（DSH）客户端插件：把平时分散在新会话入口、输入框和 profile 配置里的会话设置，收进一个只读优先的主面板，适合在多会话、多预设工作流里快速确认与切换。兼容 DSH 0.4.0-rc.1，当前版本 0.2.7，变更日志见 [CHANGELOG.md](CHANGELOG.md)。明确边界：预设只读展示，写入预设仍由 DSH 的新会话入口负责。
+dsh-session-control 是一个非官方的 DeepSeek Harness（DSH）客户端插件：把平时分散在新会话入口、输入框和 profile 配置里的会话设置，收进一个只读优先的主面板，适合在多会话、多预设工作流里快速确认与切换。兼容 DSH 0.4.0-rc.1，当前版本 0.2.8，变更日志见 [CHANGELOG.md](CHANGELOG.md)。明确边界：预设只读展示，写入预设仍由 DSH 的新会话入口负责。
 
 ## 核心功能
 
@@ -35,7 +35,7 @@ dsh-session-control 是一个非官方的 DeepSeek Harness（DSH）客户端插�
 
 ### 安装与升级
 
-唯一安装源是独立仓库 GitHub Releases：tag `session-control-v0.2.7`，资产 `dsh-session-control-0.2.7.tgz`。在 DSH「插件 → 添加插件」选择 Release 资产即可安装；升级按 SemVer 识别更高版本，实际替换前请备份配置。开发时也可选择本目录。
+唯一安装源是独立仓库 GitHub Releases：tag `session-control-v0.2.8`，资产 `dsh-session-control-0.2.8.tgz`。在 DSH「插件 → 添加插件」选择 Release 资产即可安装；升级按 SemVer 识别更高版本，实际替换前请备份配置。开发时也可选择本目录。
 
 ### Loader 配置
 

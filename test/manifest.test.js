@@ -9,7 +9,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 
 test('manifest declares the bundle patch, web client, exports, files and scripts', () => {
   assert.equal(pkg.name, 'dsh-session-control')
-  assert.equal(pkg.version, '0.2.7')
+  assert.equal(pkg.version, '0.2.8')
   assert.equal(pkg.engines.dsh, '^0.4.0-rc.1')
   assert.equal(pkg.dependencies['@deepseek-ai/schemastery'], '~3.21.0')
   assert.equal(pkg.type, 'module')
